@@ -5,6 +5,14 @@ import { moveLikedItems } from './liked-order.js';
 export function createLikedDragging({ canReorder, busy, entries, label, onReorder, onFinish = () => {} }) {
   const handles = new Map();
   let dragging, destination, frame, preview, suppressClick = false;
+  function dragListeners(active) {
+    const method = active ? 'addEventListener' : 'removeEventListener';
+    document[method]('pointermove', move, { capture:true, passive:false });
+    document[method]('pointerup', finish, true);
+    document[method]('pointercancel', cancel, true);
+    document[method]('lostpointercapture', cancel, true);
+    window[method]('blur', reset);
+  }
   function clearDestination() {
     destination?.row.removeAttribute('data-msfy-drop');
     destination = undefined;
@@ -18,6 +26,7 @@ export function createLikedDragging({ canReorder, busy, entries, label, onReorde
     preview?.remove();
     preview = undefined;
     if (!previous) return;
+    dragListeners(false);
     for (const entry of previous.current) if (previous.selected.has(entry.id)) entry.row.removeAttribute('data-msfy-dragging');
     if (previous.handle.hasPointerCapture(previous.pointerId)) previous.handle.releasePointerCapture(previous.pointerId);
     document.documentElement.removeAttribute('data-msfy-drag-active');
@@ -43,6 +52,7 @@ export function createLikedDragging({ canReorder, busy, entries, label, onReorde
     event.stopImmediatePropagation();
     handle.focus({ preventScroll:true });
     handle.setPointerCapture(event.pointerId);
+    dragListeners(true);
   }
   function showPreview() {
     const source = dragging.entry.row;
@@ -180,10 +190,6 @@ export function createLikedDragging({ canReorder, busy, entries, label, onReorde
     }
   }
   document.addEventListener('pointerdown', start, true);
-  document.addEventListener('pointermove', move, { capture:true, passive:false });
-  document.addEventListener('pointerup', finish, true);
-  document.addEventListener('pointercancel', cancel, true);
-  document.addEventListener('lostpointercapture', cancel, true);
   document.addEventListener('click', click, true);
   document.addEventListener('dragstart', nativeDrag, true);
   window.addEventListener('keydown', key, true);
@@ -195,10 +201,7 @@ export function createLikedDragging({ canReorder, busy, entries, label, onReorde
       reset();
       for (const [row, handle] of handles) remove(row, handle);
       document.removeEventListener('pointerdown', start, true);
-      document.removeEventListener('pointermove', move, true);
-      document.removeEventListener('pointerup', finish, true);
-      document.removeEventListener('pointercancel', cancel, true);
-      document.removeEventListener('lostpointercapture', cancel, true);
+      dragListeners(false);
       document.removeEventListener('click', click, true);
       document.removeEventListener('dragstart', nativeDrag, true);
       window.removeEventListener('keydown', key, true);

@@ -161,7 +161,9 @@ After a Chromium build,
 content-script reinjection, worker reconnection, modern indexes, and rendering
 under enforced Trusted Types against local YouTube fixtures. It also covers
 Liked Videos dragging, queued edits, bulk sorting/removal, cancellation, partial
-failures, and large-list performance. These browser
+failures, and large-list performance. The performance regression test checks that
+unrelated playback updates never scan or measure the video list, and that a
+thumbnail resize or new card only measures the affected card. These browser
 checks require Playwright Chromium (`pnpm exec playwright
 install chromium`) and do not edit a real playlist.
 

@@ -5,6 +5,16 @@ export function createPlaylistIndexes({ prefix, runtimeId, canShow, isModern, la
   let sequence = 0;
   let selecting = false;
 
+  function position(row, entry) {
+    const wrapper = entry.checkbox.parentElement;
+    const left = parseFloat(wrapper.style.left) || 0;
+    const top = parseFloat(wrapper.style.top) || 0;
+    const width = parseFloat(wrapper.style.width) || row.clientWidth;
+    const x = `${left + width - 8}px`, y = `${top + 8}px`;
+    if (entry.badge.style.left !== x) entry.badge.style.left = x;
+    if (entry.badge.style.top !== y) entry.badge.style.top = y;
+  }
+
   function remove(row, entry) {
     entry.badge.remove();
     entry.description.remove();
@@ -23,6 +33,12 @@ export function createPlaylistIndexes({ prefix, runtimeId, canShow, isModern, la
   return {
     update(checkboxes) {
       const active = new Set();
+      // Read computed positions before adding badges or changing any row styles.
+      const staticRows = new Set();
+      if (canShow()) for (const checkbox of checkboxes) {
+        const row = checkbox.parentElement?.parentElement;
+        if (row && !entries.has(row) && isModern(row) && getComputedStyle(row).position === 'static') staticRows.add(row);
+      }
       if (canShow()) checkboxes.forEach((checkbox, index) => {
         const wrapper = checkbox.parentElement;
         const row = wrapper?.parentElement;
@@ -39,7 +55,7 @@ export function createPlaylistIndexes({ prefix, runtimeId, canShow, isModern, la
           };
           entries.set(row, entry);
         }
-        if (getComputedStyle(row).position === 'static') {
+        if (staticRows.has(row)) {
           entry.position = row.style.getPropertyValue('position');
           entry.priority = row.style.getPropertyPriority('position');
           row.style.position = 'relative';
@@ -51,15 +67,17 @@ export function createPlaylistIndexes({ prefix, runtimeId, canShow, isModern, la
         if (entry.description.textContent !== description) entry.description.textContent = description;
         const tokens = (checkbox.getAttribute('aria-describedby') || '').split(/\s+/).filter(Boolean);
         if (!tokens.includes(entry.description.id)) checkbox.setAttribute('aria-describedby', [...tokens, entry.description.id].join(' '));
-        row.setAttribute('data-msfy-indexed', '');
+        if (!row.hasAttribute('data-msfy-indexed')) row.setAttribute('data-msfy-indexed', '');
         row.toggleAttribute('data-msfy-selecting', selecting);
-        const left = parseFloat(wrapper.style.left) || 0;
-        const top = parseFloat(wrapper.style.top) || 0;
-        const width = parseFloat(wrapper.style.width) || row.clientWidth;
-        entry.badge.style.left = `${left + width - 8}px`;
-        entry.badge.style.top = `${top + 8}px`;
+        position(row, entry);
       });
       for (const [row, entry] of entries) if (!active.has(row)) remove(row, entry);
+    },
+    reposition(rows) {
+      for (const row of rows) {
+        const entry = entries.get(row);
+        if (entry) position(row, entry);
+      }
     },
     setMode(value) {
       selecting = value;

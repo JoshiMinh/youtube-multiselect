@@ -160,6 +160,8 @@ export default function runPolymer() {
       return r?.matches?.(LK) ? lk(r) : isMusic && r?.matches?.('ytmusic-responsive-list-item-renderer') ? lk(r, musicData) : r;
     },
     F = (t) => {
+      const row = t.parentElement?.parentElement;
+      if (row?.matches(LK)) return lkId(row);
       const data = j(t).data;
       return isMusic ? data?.playlistItemData?.videoId : H(data, "videoId");
     },
@@ -169,7 +171,7 @@ export default function runPolymer() {
         setVideoId = setVideoIdFromData(data);
       return setVideoId || svid(videoId, t?.parentElement?.parentElement);
     },
-    B = (t) => isMusic || j(t).data.isPlayable,
+    B = (t) => isMusic || t.parentElement?.parentElement?.matches(LK) || j(t).data.isPlayable,
     G = ([...t] = S()) => (R() ? t.filter(B).map(F) : t.map(F)),
     q = () =>
       isMusic
@@ -254,8 +256,14 @@ export default function runPolymer() {
       if (i) o(i);
       else {
         const r = (n && e.querySelector(n)) || e.documentElement;
-        let a = new MutationObserver(() => {
-          (i = r.querySelector(t)), i && (a.disconnect(), pendingObservers.delete(a), (a = null), o(i));
+        let a = new MutationObserver(records => {
+          // Missing legacy renderers can remain absent for an entire session.
+          // Search only newly inserted subtrees, not the whole page on every tick.
+          for (const record of records) for (const node of record.addedNodes) {
+            if (!(node instanceof Element) || !r.contains(node)) continue;
+            i = node.matches(t) ? node : node.querySelector(t);
+            if (i) { a.disconnect(); pendingObservers.delete(a); a = null; o(i); return; }
+          }
         });
         pendingObservers.add(a);
         a.observe(r, { childList: !0, subtree: !0 });
@@ -997,7 +1005,7 @@ export default function runPolymer() {
   const kt = (function () {
       const o = s + "-bar-" + c,
         i = `${s}:${s}`;
-      let r, a, d, l;
+      let r, a, d, l, frame;
       const f = (t, e) =>
           e ? t.setAttribute("disabled", "") : t.removeAttribute("disabled"),
         h = [
@@ -1060,7 +1068,10 @@ export default function runPolymer() {
           },
         ];
       function m() {
-        (d = S().length), (a = P().length), h.forEach((t) => t.update?.());
+        const checkboxes = P();
+        d = checkboxes.filter(checkbox => checkbox.checked).length;
+        a = checkboxes.length;
+        h.forEach((t) => t.update?.());
       }
       function b() {
         gt.position();
@@ -1088,6 +1099,8 @@ export default function runPolymer() {
             b());
         },
         st() {
+          cancelAnimationFrame(frame);
+          frame = 0;
           r &&
             (l && (l(), (l = null)),
             r.removeEventListener("contextmenu", it, !0),
@@ -1102,7 +1115,12 @@ export default function runPolymer() {
           e.body.appendChild(t);
         },
         l() {
+          cancelAnimationFrame(frame);
+          frame = 0;
           r && m();
+        },
+        schedule() {
+          if (r && !frame) frame = requestAnimationFrame(() => { frame = 0; if (!O && r) m(); });
         },
         ut() {
           $();
@@ -1347,10 +1365,10 @@ export default function runPolymer() {
               );
             },
             attached() {
-              !O && kt.l();
+              !O && kt.schedule();
             },
             detached() {
-              !O && kt.l();
+              !O && kt.schedule();
             },
             onTap(t) {
               $t.j(),
@@ -1487,47 +1505,87 @@ export default function runPolymer() {
         ],
         n = [],
         o = (t) => Tt.st(t);
-      let r, a;
-      const sizes = new ResizeObserver(() => a || (a = requestAnimationFrame(c)));
-      const measured = new Set();
+      let r, a, full = true, membership = true, popup = false;
+      const selector = `${LK}, ${t.join(', ')}`;
+      const ownUI = `${h}, [id^="${s}-"], .msfy-playlist-index, .msfy-index-description, .msfy-liked-progress, .msfy-liked-drag-preview, .msfy-liked-drag-handle, .msfy-single-video-action, .msfy-single-video-separator`;
+      const rows = new Map(), dirty = new Set(), owners = new WeakMap();
+      const schedule = () => { if (!O && !a) a = requestAnimationFrame(c); };
+      const sizes = new ResizeObserver(entries => {
+        for (const { target } of entries) {
+          const row = owners.get(target);
+          if (row?.isConnected) dirty.add(row);
+        }
+        if (dirty.size) schedule();
+      });
+      const collect = root => {
+        if (!(root instanceof Element) || root.matches(ownUI)) return false;
+        const found = root.matches(selector) ? [root, ...root.querySelectorAll(selector)] : root.querySelectorAll(selector);
+        for (const row of found) dirty.add(row);
+        return found.length > 0;
+      };
       const fit = (row, wrapper) => {
         if (!row.matches(`${LK}, ytd-rich-grid-media, ytd-rich-grid-slim-media, ytd-grid-video-renderer, ytd-reel-item-renderer`)) return;
         const media = row.querySelector('yt-thumbnail-view-model, [class*="ThumbnailContainer"], [class*="ThumbnailParentContainer"], ytd-thumbnail, img');
-        if (!media) return;
-        for (const target of [row, media]) {
-          if (!measured.has(target)) sizes.observe(target), measured.add(target);
+        const previous = rows.get(row);
+        if (previous !== media) {
+          if (previous) sizes.unobserve(previous), owners.delete(previous);
+          rows.set(row, media);
+          if (media) sizes.observe(media), owners.set(media, row);
         }
+        if (!media) return;
+        if (!owners.has(row)) sizes.observe(row), owners.set(row, row);
         const rect = media.getBoundingClientRect(), host = row.getBoundingClientRect();
         if (!rect.width || !rect.height) return;
-        Object.assign(wrapper.style, {
+        return [wrapper, {
           left: `${rect.left - host.left - row.clientLeft + row.scrollLeft}px`,
           top: `${rect.top - host.top - row.clientTop + row.scrollTop}px`,
           width: `${rect.width}px`, height: `${rect.height}px`,
-        });
+        }];
       };
       // Lockups are not Polymer elements, and YouTube's Polymer renderers no longer expose their
       // templates, so wrappers are inserted directly into whatever is on the page.
       const c = () => {
         a = 0;
         if (O || likedDragging?.active) return;
-        for (const target of measured) {
-          if (!target.isConnected) sizes.unobserve(target), measured.delete(target);
+        if (full) {
+          e.querySelectorAll(selector).forEach(row => dirty.add(row));
+          full = false;
+          membership = true;
         }
-        Tt.ct();
-        e.querySelectorAll(`${LK}, ${t.join(", ")}`).forEach((n) => {
-          !n.querySelector(":scope > " + h) &&
-            (n.matches(LK) ? lkId(n) : !0) &&
-            n.append(el(h));
-          const wrapper = n.querySelector(":scope > " + h);
-          if (wrapper) fit(n, wrapper);
-        });
-        indexes.update(P());
-        singleVideoMenu?.refresh();
-        likedDragging?.update();
+        if (membership) for (const [row, media] of rows) {
+          if (!row.isConnected) {
+            sizes.unobserve(row); owners.delete(row);
+            if (media) sizes.unobserve(media), owners.delete(media);
+            rows.delete(row);
+          }
+        }
+        const changed = [...dirty].filter(row => row.isConnected);
+        dirty.clear();
+        // Insert all missing controls before measuring, then read all geometry
+        // before writing styles. This avoids one forced layout per video.
+        for (const row of changed) {
+          if (!row.querySelector(':scope > ' + h) && (!row.matches(LK) || lkId(row))) row.append(el(h));
+          if (!rows.has(row)) rows.set(row, undefined);
+        }
+        const updates = changed.map(row => {
+          const wrapper = row.querySelector(':scope > ' + h);
+          return wrapper && fit(row, wrapper);
+        }).filter(Boolean);
+        for (const [wrapper, styles] of updates) for (const key in styles) {
+          if (wrapper.style[key] !== styles[key]) wrapper.style[key] = styles[key];
+        }
+        if (membership) {
+          membership = false;
+          indexes.update(z.showVideoIndex ? P() : []);
+          likedDragging?.update();
+          kt.l();
+        } else indexes.reposition(changed);
+        if (popup) singleVideoMenu?.refresh(), popup = false;
       };
       return {
         refresh() {
-          if (!O && !a) a = requestAnimationFrame(c);
+          full = true;
+          schedule();
         },
         tt() {
           t.forEach((t) =>
@@ -1538,13 +1596,28 @@ export default function runPolymer() {
               })(t)
             )
           ),
-            c(),
+            Tt.ct(), c(),
             (r = new MutationObserver(records => {
-              const changed = records.some(record => {
+              for (const record of records) {
                 const node = record.target instanceof Element ? record.target : record.target.parentElement;
-                return !node?.closest('.msfy-liked-progress, .msfy-liked-drag-preview');
-              });
-              if (changed && !a) a = requestAnimationFrame(c);
+                if (!node || node.closest(ownUI)) continue;
+                if (node.closest('ytd-popup-container')) { popup = true; continue; }
+                if (record.type === 'attributes') {
+                  const row = node.closest(selector);
+                  if (row) dirty.add(row), membership = true;
+                  else if (record.attributeName !== 'href' && collect(node)) membership = true;
+                } else {
+                  const elements = [...record.addedNodes, ...record.removedNodes].filter(child => child instanceof Element && !child.matches(ownUI));
+                  if (!elements.length) continue;
+                  const row = node.closest(selector);
+                  if (row) dirty.add(row);
+                  for (const child of elements) {
+                    if (collect(child)) membership = true;
+                    if (child.matches('ytd-popup-container')) popup = true;
+                  }
+                }
+              }
+              if (dirty.size || membership || popup) schedule();
             })),
             r.observe(e.body, { childList: !0, subtree: !0, attributes: !0, attributeFilter: ['hidden', 'is-hidden', 'href'] });
         },
@@ -1552,7 +1625,7 @@ export default function runPolymer() {
           r?.disconnect(),
             indexes.clear(),
             sizes.disconnect(),
-            measured.clear(),
+            rows.clear(), dirty.clear(),
             cancelAnimationFrame(a),
             n.forEach(o),
             (n.length = 0),

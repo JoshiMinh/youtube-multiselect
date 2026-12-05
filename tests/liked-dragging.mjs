@@ -89,6 +89,18 @@ try {
       thumbnail:row.querySelector('yt-thumbnail-view-model')?.getBoundingClientRect().toJSON(),
     }));
     const originalGeometry = await page.evaluate(geometry);
+    await page.evaluate(() => {
+      window.activeDragListeners = new Set();
+      const add = document.addEventListener, remove = document.removeEventListener;
+      document.addEventListener = function (name, listener, options) {
+        if (name === 'pointermove' && options?.passive === false) activeDragListeners.add(listener);
+        return add.call(this, name, listener, options);
+      };
+      document.removeEventListener = function (name, listener, options) {
+        if (name === 'pointermove') activeDragListeners.delete(listener);
+        return remove.call(this, name, listener, options);
+      };
+    });
     await page.evaluate(bundle);
     await page.evaluate(messages => { send('data', { messages }); send('options-changed', { callout:100 }); }, messages);
     const row = letter => page.locator(`[data-id="${letter.repeat(11)}"]`);
@@ -99,6 +111,7 @@ try {
       assert.deepEqual(await page.locator('#rows > [data-id]').evaluateAll(rows => rows.map(row => row.dataset.id)), ids(expected).slice(0, await page.evaluate(() => loaded)));
     };
     await handle('b').waitFor();
+    assert.equal(await page.evaluate(() => activeDragListeners.size), 0, 'idle pages have no blocking drag movement listener');
     assert.equal(await page.locator('.msfy-liked-drag-handle').count(), 3, 'dragging is available without Multiselect');
     assert.deepEqual(await page.evaluate(geometry), originalGeometry, 'drag handles preserve every row, link, and thumbnail position');
     assert.equal(await handle('b').evaluate(node => getComputedStyle(node).opacity), '0', 'grips stay out of the way until hover or focus');
@@ -181,6 +194,7 @@ try {
       const requestsBeforeCancel = await page.evaluate(() => requests.length);
       await page.mouse.move(source.x + source.width / 2, source.y + source.height / 2);
       await page.mouse.down();
+      assert.equal(await page.evaluate(() => activeDragListeners.size), 1, 'the movement listener exists only during a drag');
       await page.mouse.move(target.x + 60, target.y + 70);
       await page.waitForFunction(() => Boolean(document.querySelector('[data-msfy-drop]')));
       await page.evaluate(() => {
@@ -201,6 +215,7 @@ try {
       await page.evaluate(() => restoreDragProbe());
       await page.keyboard.press('Escape');
       await page.mouse.up();
+      assert.equal(await page.evaluate(() => activeDragListeners.size), 0, 'cancelling removes the movement listener');
       assert.equal(await page.locator('[data-msfy-dragging], [data-msfy-drop], .msfy-liked-drag-preview').count(), 0, 'Escape removes every drag visual');
       assert.equal(await page.evaluate(() => requests.length), requestsBeforeCancel, 'cancelling does not change any likes');
     }
