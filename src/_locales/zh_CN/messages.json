@@ -8,6 +8,15 @@
    "addToWatchLater": {
       "message": "保存到“稍后观看”"
    },
+   "savingChanges": {
+      "message": "正在保存更改"
+   },
+   "reorderVideo": {
+      "message": "调整视频顺序"
+   },
+   "likeVideo": {
+      "message": "赞视频"
+   },
    "likeVideos": {
       "message": "给选中的视频点赞"
    },

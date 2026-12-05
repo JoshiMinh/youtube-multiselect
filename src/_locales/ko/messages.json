@@ -8,6 +8,15 @@
    "addToWatchLater": {
       "message": "나중에 볼 동영상에 저장"
    },
+   "savingChanges": {
+      "message": "변경사항 저장 중"
+   },
+   "reorderVideo": {
+      "message": "동영상 순서 변경"
+   },
+   "likeVideo": {
+      "message": "동영상 좋아요"
+   },
    "likeVideos": {
       "message": "선택한 동영상에 좋아요 표시"
    },

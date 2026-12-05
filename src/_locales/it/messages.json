@@ -8,6 +8,15 @@
    "addToWatchLater": {
       "message": "Salva in Guarda più tardi"
    },
+   "savingChanges": {
+      "message": "Salvataggio delle modifiche"
+   },
+   "reorderVideo": {
+      "message": "Riordina video"
+   },
+   "likeVideo": {
+      "message": "Metti Mi piace al video"
+   },
    "likeVideos": {
       "message": "Metti Mi piace ai video selezionati"
    },

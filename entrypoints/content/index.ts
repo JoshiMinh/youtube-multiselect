@@ -27,13 +27,13 @@ const MESSAGE_KEYS = [
   'onboardingFinish', 'onboardingShortcuts',
   'cancel', 'save', 'caseSensitive', 'channelName', 'chooseOutputFormat', 'clickToClose', 'close',
   'confirmRemoveContent', 'copy', 'cut', 'deselectAllVideos','downloadSelection',
-  'extensionName', 'filterHelpTooltip', 'invalidData', 'invalidFilter', 'keys', 'playlistPosition',
+  'extensionName', 'filterHelpTooltip', 'invalidData', 'invalidFilter', 'keys', 'playlistPosition', 'reorderVideo', 'savingChanges',
   'filterApply', 'filterHelp', 'filterPattern', 'filterResult', 'filterSource', 'filterLoading',
   'durationShorterThan', 'durationLongerThan', 'durationFormat', 'invalidDuration',
   'reverseFilter', 'menuDuration', 'menuDate', 'menuFiles', 'menuMoveStep', 'menuMoveEnds',
   'loadEntirePlaylist', 'loadingEntirePlaylist', 'localeDir', 'moveAfter', 'moveToBottom',
   'moveToTop', 'moveUp', 'moveDown', 'groupByChannel', 'flipList', 'noDuplicatesFound', 'paste', 'reloadRequired', 'remove', 'removeVideos',
-  'selectAllVideos', 'selectDuplicates', 'sortDurationAsc', 'sortDurationDesc', 'sortDateAsc', 'sortDateDesc', 'sortMissingData', 'selectWithFilter', 'likeVideos', 'selected', 'title', 'watched',
+  'selectAllVideos', 'selectDuplicates', 'sortDurationAsc', 'sortDurationDesc', 'sortDateAsc', 'sortDateDesc', 'sortMissingData', 'selectWithFilter', 'likeVideo', 'likeVideos', 'selected', 'title', 'watched',
 ];
 
 // Port of the original content script (document_end, YouTube and YouTube Music).

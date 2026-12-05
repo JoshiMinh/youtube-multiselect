@@ -9,6 +9,9 @@ const viteCli = path.resolve('node_modules/vite/bin/vite.js');
 
 export default defineConfig({
   publicDir: 'assets',
+  zip: {
+    excludeSources: ['test-results/**', 'playwright-report/**', 'blob-report/**', 'coverage/**', '*.log'],
+  },
   suppressWarnings: {
     firefoxDataCollection: true,
   },

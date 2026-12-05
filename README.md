@@ -21,10 +21,18 @@ keeps preferences in the local browser profile.
 - Search for duplicate videos, including in the reverse direction.
 - Copy, cut, and paste videos between playlists.
 - Add videos to a playlist, Watch Later, or the queue.
+- Like a video from YouTube's regular three-dot menu, or like a selection.
 - Move selected videos to the top or bottom of an editable playlist.
 - Move selected videos or Shorts up or down one position in an editable playlist.
 - Remove selected videos and optionally skip the removal confirmation.
 - Group selected videos by channel or reverse playlist order.
+- Sort selected videos by duration or upload date, with unknown values last.
+- Drag and reorder Liked Videos, including selected blocks, with mouse or
+  keyboard controls. Repeated edits are combined while changes save.
+- Sort, group, reverse, and remove selections in Liked Videos while retaining
+  the selection for the next action. Failed removals remain selected for retry.
+- Follow bulk progress and cancel remaining work. Bulk removal uses up to four
+  requests at once; successful changes do not reload the playlist.
 - Load an entire playlist before selecting videos.
 - Keep a selection while copying and optionally display video indexes.
 - Show modern playlist video and Shorts indexes on hover, keyboard focus, or
@@ -39,6 +47,12 @@ keeps preferences in the local browser profile.
 
 The options page includes the complete keyboard shortcut reference and settings
 for selection behavior, playlist display, and the action bar.
+
+Liked Videos is ordered by like time. Persistent reordering refreshes the like
+timestamps of the smallest necessary set of videos. Cancellation finishes an
+in-flight unlike/like pair before stopping, and retains completed changes.
+Sorting uses the metadata exposed in the current view; relative upload dates
+are approximate and currently parsed in English and Japanese.
 
 ## Privacy
 
@@ -145,7 +159,9 @@ Build both browser variants before running the regression checks with `pnpm test
 After a Chromium build,
 `pnpm test:browser` checks playlist actions, matching selection-box heights,
 content-script reinjection, worker reconnection, modern indexes, and rendering
-under enforced Trusted Types against local YouTube fixtures. These browser
+under enforced Trusted Types against local YouTube fixtures. It also covers
+Liked Videos dragging, queued edits, bulk sorting/removal, cancellation, partial
+failures, and large-list performance. These browser
 checks require Playwright Chromium (`pnpm exec playwright
 install chromium`) and do not edit a real playlist.
 
@@ -185,6 +201,10 @@ The extension uses the browser's existing signed-in session to perform actions
 that the user initiates. It does not provide a separate YouTube API service or
 backend.
 
+Liked Videos ordering, bulk request coordination, drag controls, and progress
+feedback are isolated in the `src/polymer/liked-*.js` modules. Ordering requests
+remain serial; independent removal requests use bounded concurrency.
+
 Page UI is constructed with DOM nodes and text rather than parsed HTML strings.
 The extension does not create a page-wide Trusted Types policy or restrict
 features by account identity. Startup removes obsolete account-restriction data
@@ -211,7 +231,3 @@ to the terms set by its original author.
 
 Report bugs, request features, and ask questions in the
 [GitHub issue tracker](https://github.com/JoshiMinh/youtube-multiselect/issues).
-
-Selected playlist items can be sorted by duration (shortest/longest first) or upload date (oldest/newest first). Unknown values remain last; relative dates are approximate and currently parsed in English and Japanese. If no usable values are exposed, sorting reports that the data is unavailable. The menu scrolls within the available screen height.
-
-The action menu uses paired buttons for movement, duration sorting, upload-date sorting, and import/export. Every action is directly accessible with a tooltip; rows use matching leading icons and button sizes.

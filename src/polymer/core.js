@@ -8,6 +8,13 @@ import { createFilter } from './filter.js';
 import filterStyles from './filter.css?inline';
 import { anchorToolbarMenu } from './menu-position.js';
 import { sortedVideos } from './sort-videos.js';
+import { createSingleVideoMenu } from './single-video-menu.js';
+import singleVideoMenuStyles from './single-video-menu.css?inline';
+import { relikePrefix, moveLikedItems, stationaryLikedItems } from './liked-order.js';
+import { createLikedDragging } from './liked-dragging.js';
+import likedDraggingStyles from './liked-dragging.css?inline';
+import { createLikedOrderQueue, removeLikedItems } from './liked-work.js';
+import { createLikedProgress } from './liked-progress.js';
 
 export default function runPolymer() {
 "use strict";
@@ -61,6 +68,7 @@ export default function runPolymer() {
     M,
     C,
     O = !1;
+  let likedReordering = false, likedRemoving = false, likedOrderSession, likedGeneration = 0, cancelLikedRemoval = false;
   const pendingObservers = new Set();
   const indexes = createPlaylistIndexes({
     prefix: s, runtimeId: c,
@@ -195,7 +203,7 @@ export default function runPolymer() {
       (R() &&
         ("WL" === J() ||
           PL()?.some?.((item) => /"(?:setVideoId|playlistSetVideoId)"/.test(JSON.stringify(item))))),
-    W = () => "LL" === J(),
+    W = () => R() && "LL" === J() && "LL" === new URLSearchParams(t.location.search).get('list'),
     // Saved Shorts: no setVideoIds and not marked editable, but items can be removed by video id.
     SS = () => "YS" === J(),
     Z = Y,
@@ -563,7 +571,7 @@ export default function runPolymer() {
       }
       return {
         W() {
-          if (!t) a();
+          if (!t) return a();
         },
         get Z() {
           return !r(i(q())?.contents);
@@ -582,7 +590,7 @@ export default function runPolymer() {
           handler: Lt,
           icon: "arrow_back",
           label: () => L.messages.moveAfter,
-          enabled: () => p && a && c && !r && $t.R,
+          enabled: () => p && a && (c || W()) && !r && (W() ? $t.q : $t.R),
           separator: () => "bottom",
         },
         {
@@ -625,14 +633,14 @@ export default function runPolymer() {
           handler: () => moveStep("up"),
           icon: `${s}:${s}-move-up`,
           label: () => L.messages.moveUp,
-          enabled: () => a && c && !d && !r,
+          enabled: () => a && (c || W()) && !d && !r,
         },
         {
           id: s + "-action-move-down",
           handler: () => moveStep("down"),
           icon: `${s}:${s}-move-down`,
           label: () => L.messages.moveDown,
-          enabled: () => a && c && !d && !r,
+          enabled: () => a && (c || W()) && !d && !r,
         },
         {
           id: s + "-action-move-to-top",
@@ -646,21 +654,21 @@ export default function runPolymer() {
           handler: Ct,
           icon: `${s}:${s}-move-bottom`,
           label: () => L.messages.moveToBottom,
-          enabled: () => a && c && !d && !r,
+          enabled: () => a && (c || W()) && !d && !r,
         },
         {
           id: s + "-action-group-by-channel",
           handler: groupByChannel,
           icon: "view_module",
           label: () => L.messages.groupByChannel,
-          enabled: () => a && c && !d,
+          enabled: () => a && (c || W()) && !d,
         },
         {
           id: s + "-action-flip-list",
           handler: flipSelected,
           icon: `${s}:${s}-flip-list`,
           label: () => L.messages.flipList,
-          enabled: () => a && c && !d,
+          enabled: () => a && (c || W()) && !d,
         },
         {
           id: s + "-action-select-duplicates",
@@ -681,28 +689,28 @@ export default function runPolymer() {
           handler: () => sortSelected("duration", "asc"),
           icon: `${s}:${s}-move-up`,
           label: () => L.messages.sortDurationAsc,
-          enabled: () => a && c && !d,
+          enabled: () => a && (c || W()) && !d,
         },
         {
           id: s + "-action-sort-duration-desc",
           handler: () => sortSelected("duration", "desc"),
           icon: `${s}:${s}-move-down`,
           label: () => L.messages.sortDurationDesc,
-          enabled: () => a && c && !d,
+          enabled: () => a && (c || W()) && !d,
         },
         {
           id: s + "-action-sort-date-asc",
           handler: () => sortSelected("date", "asc"),
           icon: `${s}:${s}-move-up`,
           label: () => L.messages.sortDateAsc,
-          enabled: () => a && c && !d,
+          enabled: () => a && (c || W()) && !d,
         },
         {
           id: s + "-action-sort-date-desc",
           handler: () => sortSelected("date", "desc"),
           icon: `${s}:${s}-move-down`,
           label: () => L.messages.sortDateDesc,
-          enabled: () => a && c && !d,
+          enabled: () => a && (c || W()) && !d,
         },
         {
           id: s + "-action-load-entire-playlist",
@@ -1501,7 +1509,7 @@ export default function runPolymer() {
       // templates, so wrappers are inserted directly into whatever is on the page.
       const c = () => {
         a = 0;
-        if (O) return;
+        if (O || likedDragging?.active) return;
         for (const target of measured) {
           if (!target.isConnected) sizes.unobserve(target), measured.delete(target);
         }
@@ -1514,6 +1522,8 @@ export default function runPolymer() {
           if (wrapper) fit(n, wrapper);
         });
         indexes.update(P());
+        singleVideoMenu?.refresh();
+        likedDragging?.update();
       };
       return {
         refresh() {
@@ -1529,7 +1539,13 @@ export default function runPolymer() {
             )
           ),
             c(),
-            (r = new MutationObserver(() => a || (a = requestAnimationFrame(c)))),
+            (r = new MutationObserver(records => {
+              const changed = records.some(record => {
+                const node = record.target instanceof Element ? record.target : record.target.parentElement;
+                return !node?.closest('.msfy-liked-progress, .msfy-liked-drag-preview');
+              });
+              if (changed && !a) a = requestAnimationFrame(c);
+            })),
             r.observe(e.body, { childList: !0, subtree: !0, attributes: !0, attributeFilter: ['hidden', 'is-hidden', 'href'] });
         },
         st() {
@@ -1660,9 +1676,15 @@ export default function runPolymer() {
       !z.preserveSelection
     );
   }
-  async function likeVideos() {
-    const ids = G().filter(Boolean);
-    const label = L.messages.likeVideos || "Like selected videos";
+  function likeVideos() {
+    return likeVideoIds(G().filter(Boolean), L.messages.likeVideos || "Like selected videos");
+  }
+  async function likeVideoIds(ids, label) {
+    if (W()) {
+      if (likedRemoving) return;
+      if (likedReordering) await likedOrderSession?.queue.flush();
+      if (O || !W() || likedRemoving) return;
+    }
     if (!ids.length) {
       Kt("👎   " + L.messages.invalidData);
       return;
@@ -1714,8 +1736,9 @@ export default function runPolymer() {
         fresh = await innertube("/youtubei/v1/browse", { browseId: "VL" + list, ...endpoint });
         if (O || J() !== list || !host.isConnected) return;
         if (!expectTop) break;
-        const top = [...JSON.stringify(fresh).matchAll(/"contentId":"([\w-]{11})"/g)].map((m) => m[1]);
-        if (expectTop.every((id, i) => top[i] === id)) break;
+        const top = (playlistContents(fresh) ?? []).map(item =>
+          JSON.stringify(item).match(/"(?:contentId|videoId)":"([\w-]{11})"/)?.[1]).filter(Boolean);
+        if (top.length && expectTop.slice(0, top.length).every((id, i) => top[i] === id)) break;
         await new Promise((resolve) => setTimeout(resolve, 1500));
       }
       host.data = fresh;
@@ -1756,6 +1779,11 @@ export default function runPolymer() {
     };
   }
   function reorderSelected(order, message) {
+    if (W()) {
+      const selected = new Set(S().map(F));
+      let index = 0;
+      return reorderLiked(P().map(F).map(id => selected.has(id) ? order[index++] : id), message);
+    }
     const playlist = J();
     const selected = [...S()],
       setVideoIds = selected.map(U),
@@ -1808,43 +1836,44 @@ export default function runPolymer() {
     return !0;
   }
   function channelName(data) {
-    return (
-      data?.shortBylineText?.runs?.map((run) => run.text).join("") ||
-      data?.longBylineText?.runs?.map((run) => run.text).join("") ||
-      data?.ownerText?.runs?.map((run) => run.text).join("") ||
-      ""
-    );
+    const text = value => value?.runs?.map(run => run.text).join('') || value?.simpleText || value?.content || '';
+    return text(data?.shortBylineText) || text(data?.longBylineText) || text(data?.ownerText);
   }
   function groupByChannel() {
-    const selected = [...S()],
-      order = selected
-        .map((checkbox) => ({ setVideoId: U(checkbox), channel: channelName(j(checkbox).data) }))
-        .reduce((groups, item) => {
-          const group = groups.find((candidate) => candidate.channel === item.channel);
-          (group || groups[groups.push({ channel: item.channel, items: [] }) - 1]).items.push(item);
-          return groups;
-        }, [])
-        .flatMap((group) => group.items)
-        .map((item) => item.setVideoId);
+    const groups = new Map();
+    for (const checkbox of S()) {
+      const channel = channelName(j(checkbox).data), id = W() ? F(checkbox) : U(checkbox);
+      if (!groups.has(channel)) groups.set(channel, []);
+      groups.get(channel).push(id);
+    }
+    const order = [...groups.values()].flat();
     return reorderSelected(order, L.messages.groupByChannel);
   }
   function sortSelected(field, direction) {
-    const items = [...S()].map((checkbox) => ({ id: U(checkbox), data: j(checkbox).data, row: checkbox.parentElement.parentElement }));
+    const items = [...S()].map((checkbox) => ({ id: W() ? F(checkbox) : U(checkbox), data: j(checkbox).data, row: checkbox.parentElement.parentElement }));
     const { order, known } = sortedVideos(items, field, direction);
     if (!known) return Kt(L.messages.sortMissingData), !1;
     const key = field === "date" ? (direction === "asc" ? "sortDateAsc" : "sortDateDesc") : (direction === "asc" ? "sortDurationAsc" : "sortDurationDesc");
     return reorderSelected(order, L.messages[key]);
   }
   function flipSelected() {
-    return reorderSelected([...S()].map(U).reverse(), L.messages.flipList);
+    return reorderSelected([...S()].map(W() ? F : U).reverse(), L.messages.flipList);
   }
   function Lt() {
+    if (W()) {
+      const ids = P().map(F);
+      return reorderLiked(moveLikedItems(ids, new Set(G()), $t.q, true), L.messages.moveAfter);
+    }
     if (!bt.T.M.every(Boolean)) return Kt("👎   " + L.messages.invalidData), !1;
     const t = bt.T.D,
       apply = moveRows("after", $t.B?.parentElement?.parentElement);
     return bt.p(t, void 0, !1)?.then(apply), ct(), !0;
   }
   function moveStep(direction) {
+    if (W()) {
+      const { order } = stepMove(P().map(F), new Set(G()), direction);
+      return reorderLiked(order, direction === 'up' ? L.messages.moveUp : L.messages.moveDown);
+    }
     const playlist = J();
     const checkboxes = [...P()], ids = checkboxes.map(U), selected = new Set([...S()].map(U));
     const rows = checkboxes.map((checkbox) => rowOf(checkbox.parentElement.parentElement));
@@ -1873,31 +1902,117 @@ export default function runPolymer() {
   }
   // Liked Videos has no manual order (no setVideoIds); it is sorted by like time, so moving to the
   // top means un-liking and re-liking, last video first so the selection keeps its order.
-  async function likeToTop(ids, apply) {
-    const send = (path, videoId) => innertube(path, { target: { videoId } });
-    let done = 0;
+  async function relikeLikedVideo(videoId) {
+    const target = { target: { videoId } };
+    await innertube("/youtubei/v1/like/removelike", target);
     try {
-      for (const id of [...ids].reverse()) {
-        await send("/youtubei/v1/like/removelike", id);
-        try {
-          await send("/youtubei/v1/like/like", id);
-        } catch {
-          await send("/youtubei/v1/like/like", id);
-        }
-        done++;
+      await innertube("/youtubei/v1/like/like", target);
+    } catch {
+      try {
+        // Always restore a video already unliked, even after cancellation/navigation.
+        await innertube("/youtubei/v1/like/like", target);
+      } catch (error) {
+        error.needsRefresh = true;
+        throw error;
       }
-    } catch (err) {
-      console.warn("[multi-select] Liked videos move failed:", err);
-      Kt("👎   " + (err?.message || L.messages.invalidData));
     }
-    if (done === ids.length) apply(!0);
-    else if (done) softRefresh();
+  }
+  function likedEntries() {
+    return P().map(checkbox => {
+      const row = rowOf(checkbox.parentElement.parentElement), parent = row.parentElement;
+      // The current section renderer gives every lockup its own spacing wrapper.
+      // Move that wrapper with the video, rather than moving cards between wrappers.
+      const wrapped = row.matches(LK) && parent?.localName === 'div' && parent.children.length === 1 &&
+        parent.parentElement?.parentElement?.localName === 'yt-item-section-renderer';
+      return { id:F(checkbox), row, container:wrapped ? parent : row, selected:checkbox.checked };
+    });
+  }
+  function applyLikedOrder(entries, order) {
+    const containers = new Map(entries.map(entry => [entry.id, entry.container]));
+    const nodes = new Set(containers.values());
+    const stationary = stationaryLikedItems(entries.map(entry => entry.id), order);
+    const parent = entries[0].container.parentElement;
+    let anchor = [...parent.children].filter(child => nodes.has(child)).at(-1)?.nextSibling ?? null;
+    // Keep untouched nodes mounted, including video previews, focus and continuation controls.
+    for (const id of [...order].reverse()) {
+      const row = containers.get(id);
+      if (!stationary.has(id) && row.nextSibling !== anchor) {
+        if (typeof parent.moveBefore === 'function') parent.moveBefore(row, anchor);
+        else parent.insertBefore(row, anchor);
+      }
+      anchor = row;
+    }
+    const items = PL();
+    if (!Array.isArray(items)) return;
+    const keyed = items.map(item => ({ item, id:JSON.stringify(item).match(/"(?:contentId|videoId)":"([\w-]{11})"/)?.[1] }));
+    const slots = keyed.map((entry, index) => containers.has(entry.id) ? index : -1).filter(index => index >= 0);
+    if (slots.length !== order.length) return;
+    const data = new Map(keyed.map(entry => [entry.id, entry.item]));
+    order.forEach((id, index) => { items[slots[index]] = data.get(id); });
+  }
+  function reorderLiked(order, message) {
+    if (likedRemoving || !W() || !bt.k || O) return !1;
+    const entries = likedEntries(), ids = entries.map(entry => entry.id);
+    const parent = entries[0]?.container.parentElement;
+    try {
+      if (likedOrderSession?.queue.pending && (!likedOrderSession.active() || likedOrderSession.parent !== parent)) return !1;
+      if (!parent || !ids.every(id => /^[\w-]{11}$/.test(id)) || entries.some(entry => entry.container.parentElement !== parent)) throw new Error('Invalid rows');
+      if (!relikePrefix(ids, order).length) return !1;
+      if (!likedOrderSession?.active() || !likedOrderSession.queue.pending) {
+        const page = location.href, generation = likedGeneration;
+        const session = { parent, active: () => !O && W() && generation === likedGeneration && location.href === page && parent.isConnected };
+        session.queue = createLikedOrderQueue({
+          initial: ids,
+          active: session.active,
+          relike: relikeLikedVideo,
+          apply: next => {
+            const current = likedEntries();
+            const known = new Set(current.map(entry => entry.id));
+            if (!current.length || current.length !== next.length || next.some(id => !known.has(id)) || current.some(entry => entry.container.parentElement !== parent)) throw new Error('Liked Videos changed while saving');
+            applyLikedOrder(current, next);
+          },
+          onState: ({ pending, done, total }) => {
+            if (likedOrderSession !== session) return;
+            likedReordering = pending;
+            if (pending) parent.setAttribute('aria-busy', 'true');
+            else parent.removeAttribute('aria-busy');
+            if (!session.active()) { if (!likedRemoving) likedProgress.hide(); return; }
+            if (pending) likedProgress.show(L.messages.savingChanges || 'Saving changes', done, total);
+            else if (!likedRemoving) likedProgress.hide();
+            if (!pending) It.refresh();
+          },
+          onSaved: (label, count) => {
+            z.counts.move += count; ct();
+            Kt(`✔️   ${label}`);
+          },
+          onError: async error => {
+            console.warn('[multi-select] Liked Videos reorder failed:', error);
+            Kt('👎   ' + (error?.message || L.messages.invalidData));
+            if (error.needsRefresh) await softRefresh();
+          },
+        });
+        likedOrderSession = session;
+      }
+      likedOrderSession.queue.submit(ids, order, message);
+    } catch (error) {
+      console.warn('[multi-select] Invalid Liked Videos order:', error);
+      Kt('👎   ' + L.messages.invalidData);
+    }
+    // Keep the selected block available for the next move, sort or drag.
+    return !1;
+  }
+  function cancelLikedWork() {
+    likedGeneration++;
+    cancelLikedRemoval = true;
+    likedOrderSession?.queue.cancel();
+    likedOrderSession?.parent.removeAttribute('aria-busy');
+    likedOrderSession = undefined;
+    likedReordering = false;
+    likedProgress.hide();
   }
   function Mt() {
     if (W()) {
-      const ids = G(),
-        apply = moveRows("top", void 0, ids);
-      return likeToTop(ids, apply), ct(), !0;
+      return reorderLiked(moveLikedItems(P().map(F), new Set(G()), null), L.messages.moveToTop);
     }
     if (!bt.T.M.every(Boolean)) return Kt("👎   " + L.messages.invalidData), !1;
     const t = bt.T.P,
@@ -1905,10 +2020,36 @@ export default function runPolymer() {
     return bt.p(t, void 0, !1)?.then(apply), ct(), !0;
   }
   function Ct() {
+    if (W()) {
+      return moveLikedBottom(new Set(G()));
+    }
     if (!bt.T.M.every(Boolean)) return Kt("👎   " + L.messages.invalidData), !1;
     const t = bt.T.S,
       apply = moveRows("bottom");
     return bt.p(t, void 0, !1)?.then(apply), ct(), !0;
+  }
+  function moveLikedBottom(selected) {
+    if (likedRemoving || yt.K) return !1;
+    const page = location.href;
+    void (async () => {
+      // The oldest item may be on an unloaded page. Load it before deciding
+      // the final order instead of silently moving to the last visible row.
+      if (!yt.Z) await yt.W();
+      if (O || location.href !== page || !W()) return;
+      if (!yt.Z) { Kt('👎   ' + L.messages.loadEntirePlaylist); return; }
+      reorderLiked(moveLikedItems(P().map(F), selected, null, true), L.messages.moveToBottom);
+    })();
+    return !1;
+  }
+  function singleLikedActions(id) {
+    if (!W() || likedRemoving) return [];
+    const selected = new Set([id]);
+    return [
+      { label: L.messages.moveUp, path: 'm6 12 6-6 6 6M12 6v15', run: () => reorderLiked(stepMove(P().map(F), selected, 'up').order, L.messages.moveUp) },
+      { label: L.messages.moveDown, path: 'm6 12 6 6 6-6M12 3v15', run: () => reorderLiked(stepMove(P().map(F), selected, 'down').order, L.messages.moveDown) },
+      { label: L.messages.moveToTop, path: 'M4 4h16M6 14l6-6 6 6M12 8v13', run: () => reorderLiked(moveLikedItems(P().map(F), selected, null), L.messages.moveToTop) },
+      { label: L.messages.moveToBottom, path: 'M4 20h16M6 10l6 6 6-6M12 3v13', run: () => moveLikedBottom(selected) },
+    ];
   }
   function Ot() {
     const t = G();
@@ -2014,20 +2155,61 @@ export default function runPolymer() {
   }
   // Liked Videos items are removed by un-liking; the lockup rows carry no menu data to read it from.
   async function unlikeVideos() {
-    const entries = [...S()].map((b) => ({ id: F(b), row: rowOf(b.parentElement.parentElement) }));
-    let removed = 0;
-    for (const { id, row } of entries) {
-      try {
-        await innertube("/youtubei/v1/like/removelike", { target: { videoId: id } });
-        row.remove();
-        removed++;
-      } catch (err) {
-        console.warn("[multi-select] Un-like failed:", err);
-        Kt("👎   " + (err?.message || L.messages.invalidData));
-        break;
+    if (likedRemoving) return;
+    let entries = likedEntries().filter(entry => entry.selected);
+    const requested = new Set(entries.map(entry => entry.id)), page = location.href, generation = likedGeneration;
+    if (!entries.length) return;
+    likedRemoving = true;
+    cancelLikedRemoval = false;
+    const active = () => !O && W() && generation === likedGeneration && location.href === page;
+    const pending = [];
+    let removed = 0, done = 0, frame;
+    function flush() {
+      frame = undefined;
+      const completed = pending.splice(0);
+      if (!active()) return;
+      const ids = new Set(completed.map(entry => entry.id));
+      for (const entry of completed) entry.container.remove();
+      const items = PL();
+      if (ids.size && Array.isArray(items)) {
+        for (let index = items.length - 1; index >= 0; index--) {
+          const id = JSON.stringify(items[index]).match(/"(?:contentId|videoId)":"([\w-]{11})"/)?.[1];
+          if (ids.has(id)) items.splice(index, 1);
+        }
+      }
+      kt.l();
+    }
+    try {
+      // Never remove a video between the unlike and like of a queued reorder.
+      await likedOrderSession?.queue.flush();
+      likedOrderSession = undefined;
+      if (!active() || cancelLikedRemoval) return;
+      entries = likedEntries().filter(entry => requested.has(entry.id));
+      likedProgress.show(L.messages.removeVideos, 0, entries.length);
+      likedDragging?.update();
+      await removeLikedItems(entries, entry => innertube('/youtubei/v1/like/removelike', { target:{ videoId:entry.id } }), {
+        active: () => active() && !cancelLikedRemoval,
+        onResult: (entry, error) => {
+          done++;
+          if (!error) { removed++; pending.push(entry); }
+          else console.warn('[multi-select] Un-like failed:', entry.id, error);
+          if (active()) {
+            likedProgress.show(L.messages.removeVideos, done, entries.length);
+            if (!frame) frame = requestAnimationFrame(flush);
+          }
+        },
+      });
+    } finally {
+      cancelAnimationFrame(frame);
+      flush();
+      z.counts.cut += removed; ct();
+      likedRemoving = false;
+      if (active()) {
+        likedProgress.hide();
+        likedDragging?.update(); It.refresh();
+        Kt(`${removed === entries.length ? '✔️' : '👎'}   ${L.messages.removeVideos} (${removed}/${entries.length})`);
       }
     }
-    removed && Kt(`✔️   ${L.messages.removeVideos} (${removed})`);
   }
   // Saved Shorts has no playlist edit API; each item carries its own "remove" feedback token.
   async function unsaveShorts() {
@@ -2062,8 +2244,8 @@ export default function runPolymer() {
         ? (removeHistory(t), !0)
         : W()
         ? (function (t) {
-            t && (V.t = G()), (z.counts.cut += S().length);
-            return unlikeVideos(), ct(), !0;
+            t && (V.t = G());
+            return unlikeVideos(), !1;
           })(t)
         : SS()
         ? (function (t) {
@@ -2251,6 +2433,8 @@ export default function runPolymer() {
             ((n = e.createElement("style")),
             (n.id = t),
             n.append(e.createTextNode(filterStyles)),
+            n.append(e.createTextNode(singleVideoMenuStyles)),
+            n.append(e.createTextNode(likedDraggingStyles)),
             e.head.appendChild(n),
             Ut?.create()),
           n
@@ -2568,7 +2752,7 @@ export default function runPolymer() {
           {
             type: "yt-navigate-start",
             listener: function (t) {
-              gt.et(), lt(), $t.H();
+              cancelLikedWork(), gt.et(), lt(), $t.H();
             },
           },
           {
@@ -2944,8 +3128,11 @@ export default function runPolymer() {
   function te() {
     Et(!1),
       (O = !0),
+      cancelLikedWork(),
       pendingObservers.forEach((observer) => observer.disconnect()),
       pendingObservers.clear(),
+      singleVideoMenu?.destroy(),
+      likedDragging?.destroy(),
       e.querySelector("#" + T)?.remove(),
       Jt.xt(),
       Bt.xt(),
@@ -2960,6 +3147,27 @@ export default function runPolymer() {
       Zt.st(),
       Xt.st();
   }
+  const likedProgress = createLikedProgress({
+    cancelLabel: () => L?.messages.cancel || 'Cancel',
+    onCancel: () => {
+      cancelLikedRemoval = true;
+      likedOrderSession?.queue.cancel();
+    },
+  });
+  const singleVideoMenu = isMusic ? null : createSingleVideoMenu({
+    canLike: () => !O && bt.k && Boolean(L),
+    label: () => L.messages.likeVideo || "Like video",
+    onLike: (id) => likeVideoIds([id], L.messages.likeVideo || "Like video"),
+    reorderActions: singleLikedActions,
+  });
+  const likedDragging = isMusic ? null : createLikedDragging({
+    canReorder: () => !O && W() && bt.k && Boolean(L),
+    busy: () => likedRemoving,
+    entries: likedEntries,
+    label: () => L.messages.reorderVideo || 'Reorder video',
+    onReorder: order => reorderLiked(order, L.messages.reorderVideo || 'Reorder video'),
+    onFinish: () => It.refresh(),
+  });
   Bt.gt(), Bt.vt(), Gt.gt(), It.tt(), Jt.wt();
 })(window, document);
 }

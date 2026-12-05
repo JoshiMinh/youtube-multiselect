@@ -8,6 +8,15 @@
    "addToWatchLater": {
       "message": "Daha sonra izle'ye kaydet"
    },
+   "savingChanges": {
+      "message": "Değişiklikler kaydediliyor"
+   },
+   "reorderVideo": {
+      "message": "Videoyu yeniden sırala"
+   },
+   "likeVideo": {
+      "message": "Videoyu beğen"
+   },
    "likeVideos": {
       "message": "Seçilen videoları beğen"
    },

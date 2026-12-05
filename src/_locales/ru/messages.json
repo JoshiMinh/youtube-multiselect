@@ -8,6 +8,15 @@
    "addToWatchLater": {
       "message": "Смотреть позже"
    },
+   "savingChanges": {
+      "message": "Сохранение изменений"
+   },
+   "reorderVideo": {
+      "message": "Изменить порядок видео"
+   },
+   "likeVideo": {
+      "message": "Поставить видео отметку «Нравится»"
+   },
    "likeVideos": {
       "message": "Поставить отметку «Нравится» выбранным видео"
    },

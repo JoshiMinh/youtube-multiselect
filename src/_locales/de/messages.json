@@ -8,6 +8,15 @@
    "addToWatchLater": {
       "message": "Zu „Später ansehen“ hinzufügen"
    },
+   "savingChanges": {
+      "message": "Änderungen werden gespeichert"
+   },
+   "reorderVideo": {
+      "message": "Video neu anordnen"
+   },
+   "likeVideo": {
+      "message": "Video mit „Mag ich“ markieren"
+   },
    "likeVideos": {
       "message": "Ausgewählte Videos mit „Gefällt mir“ markieren"
    },

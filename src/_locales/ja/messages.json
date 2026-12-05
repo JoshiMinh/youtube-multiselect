@@ -8,6 +8,15 @@
    "addToWatchLater": {
       "message": "[後で見る] に保存"
    },
+   "savingChanges": {
+      "message": "変更を保存中"
+   },
+   "reorderVideo": {
+      "message": "動画を並べ替え"
+   },
+   "likeVideo": {
+      "message": "動画を高く評価"
+   },
    "likeVideos": {
       "message": "選択した動画に高評価"
    },

@@ -8,6 +8,15 @@
    "addToWatchLater": {
       "message": "Zapisz na liście Do obejrzenia"
    },
+   "savingChanges": {
+      "message": "Zapisywanie zmian"
+   },
+   "reorderVideo": {
+      "message": "Zmień kolejność filmu"
+   },
+   "likeVideo": {
+      "message": "Polub film"
+   },
    "likeVideos": {
       "message": "Polub zaznaczone filmy"
    },

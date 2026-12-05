@@ -8,6 +8,15 @@
    "addToWatchLater": {
       "message": "儲存至「稍後觀看」清單"
    },
+   "savingChanges": {
+      "message": "正在儲存變更"
+   },
+   "reorderVideo": {
+      "message": "調整影片順序"
+   },
+   "likeVideo": {
+      "message": "喜歡這部影片"
+   },
    "likeVideos": {
       "message": "對選取的影片按讚"
    },

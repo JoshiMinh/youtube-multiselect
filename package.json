@@ -1,7 +1,7 @@
 {
   "name": "youtube-multiselect",
   "private": true,
-  "version": "1.8",
+  "version": "1.9",
   "type": "module",
   "packageManager": "pnpm@12.15.0",
   "scripts": {
@@ -12,7 +12,7 @@
     "zip:firefox": "wxt zip -b firefox",
     "typecheck": "tsc --noEmit",
     "test": "node --test tests/*.test.mjs",
-    "test:browser": "node tests/runtime.mjs && node tests/options.mjs && node tests/libraries.mjs && node tests/hardening.mjs && node tests/ui.mjs",
+    "test:browser": "node tests/runtime.mjs && node tests/single-video-menu.mjs && node tests/liked-dragging.mjs && node tests/options.mjs && node tests/libraries.mjs && node tests/hardening.mjs && node tests/ui.mjs",
     "postinstall": "wxt prepare"
   },
   "devDependencies": {
