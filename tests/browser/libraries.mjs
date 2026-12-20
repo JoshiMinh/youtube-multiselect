@@ -1,22 +1,25 @@
 // Exercise collection-specific branches with mocked YouTube responses.
 import assert from 'node:assert/strict';
 import { launchBrowser, collectPageErrors, readBundle, readMessages, sessionCookie, installSessionConfig } from '../helpers/browser.mjs';
+import { savedShortsDeletePath } from '../../src/polymer/saved-shorts-menu.js';
 
 const polymer = await readBundle();
 const messages = await readMessages('en', { flatten: true });
 const browser = await launchBrowser();
 try {
-  for (const library of ['playlist', 'history', 'liked', 'saved-shorts', 'music']) {
+  for (const library of ['playlist', 'history', 'liked', 'saved-shorts', 'saved-shorts-native', 'music']) {
     const context = await browser.newContext();
     const music = library === 'music';
-    const list = library === 'liked' ? 'LL' : library === 'saved-shorts' ? 'YS' : 'fixture';
+    const savedShorts = library.startsWith('saved-shorts');
+    const native = library === 'saved-shorts-native';
+    const list = library === 'liked' ? 'LL' : savedShorts ? 'YS' : 'fixture';
     const url = `https://${music ? 'music' : 'www'}.youtube.com/${library === 'history' ? 'feed/history' : `playlist?list=${list}`}`;
     const ids = ['aaaaaaaaaaa', music ? 'aaaaaaaaaaa' : 'bbbbbbbbbbb'];
-    const tag = music ? 'ytmusic-responsive-list-item-renderer' : library === 'saved-shorts' ? 'ytm-shorts-lockup-view-model-v2' : 'ytd-playlist-video-renderer';
+    const tag = music ? 'ytmusic-responsive-list-item-renderer' : savedShorts ? 'ytm-shorts-lockup-view-model-v2' : 'ytd-playlist-video-renderer';
     const rows = ids.map((id, index) => {
-      const content = `<a href="/${library === 'saved-shorts' ? `shorts/${id}` : `watch?v=${id}`}"><h3>Video ${index}</h3></a>`;
-      const card = `<${tag} data-index="${index}">${library === 'saved-shorts' ? `<ytm-shorts-lockup-view-model>${content}</ytm-shorts-lockup-view-model>` : content}</${tag}>`;
-      return library === 'saved-shorts' ? `<ytd-rich-item-renderer>${card}</ytd-rich-item-renderer>` : card;
+      const content = `<a href="/${savedShorts ? `shorts/${id}` : `watch?v=${id}`}"><h3>Video ${index}</h3></a>${native ? '<div class="shortsLockupViewModelHostOutsideMetadataMenu"><button>More</button></div>' : ''}`;
+      const card = `<${tag} data-index="${index}">${savedShorts ? `<ytm-shorts-lockup-view-model>${content}</ytm-shorts-lockup-view-model>` : content}</${tag}>`;
+      return savedShorts ? `<ytd-rich-item-renderer>${card}</ytd-rich-item-renderer>` : card;
     }).join('');
     const html = `<html><head><meta charset="utf-8"><style>${tag} { display:block; position:relative; height:120px; width:240px; }</style></head><body>${music
       ? `<ytmusic-app><ytmusic-nav-bar><div id="right-content"></div></ytmusic-nav-bar><ytmusic-playlist-shelf-renderer>${rows}</ytmusic-playlist-shelf-renderer></ytmusic-app>`
@@ -60,6 +63,23 @@ try {
         return { ok: !window.failRequests, status: window.failRequests ? 500 : 200, json: async () => url.includes('/browse?') ? raw : {} };
       };
     }, { ids, list, tag, music });
+    if (native) await page.evaluate(({ path }) => {
+      const contents = document.querySelector('ytd-browse').__data.data.contents.twoColumnBrowseResultsRenderer.tabs[0].tabRenderer.content.richGridRenderer.contents;
+      contents.forEach(item => { item.richItemRenderer.content.shortsLockupViewModel.menu = {}; });
+      document.querySelectorAll('.shortsLockupViewModelHostOutsideMetadataMenu button').forEach(trigger => {
+        trigger.onclick = () => {
+          const menu = document.createElement('yt-list-view-model');
+          menu.setAttribute('role', 'menu');
+          menu.innerHTML = `<yt-list-item-view-model><svg><path d="report"></path></svg><button role="menuitem">Report</button></yt-list-item-view-model><yt-list-item-view-model><svg><path d="${path}"></path></svg><button role="menuitem">Localized removal</button></yt-list-item-view-model>`;
+          menu.querySelector('button').onclick = () => { throw new Error('Wrong native menu action'); };
+          menu.querySelectorAll('button')[1].onclick = () => {
+            window.requests.push({ native: true });
+            setTimeout(() => { trigger.closest('ytd-rich-item-renderer').remove(); menu.remove(); }, 30);
+          };
+          document.body.append(menu);
+        };
+      });
+    }, { path: savedShortsDeletePath });
     await page.evaluate(polymer);
     await page.evaluate((messages) => {
       const send = (type, value) => window.dispatchEvent(new CustomEvent('msfy-outer-message', { detail: JSON.stringify({ type, value }) }));
@@ -69,7 +89,7 @@ try {
     await page.locator('[id^="msfy-toggle-bar-button-"] > yt-icon-button').click();
     const boxes = page.locator('[id="msfy-video-checkbox"]');
     assert.equal(await boxes.count(), 2);
-    if (library === 'saved-shorts') {
+    if (savedShorts) {
       await page.locator('[id^="msfy-bar-"] #select').click();
       assert.equal(await page.locator('[id="msfy-video-checkbox"][checked]').count(), 2, 'select all includes each nested Short exactly once');
       await page.locator('[id^="msfy-bar-"] #unselect').click();
@@ -96,7 +116,7 @@ try {
         await page.waitForFunction(() => window.requests.some((r) => r.url.includes('/like/like')));
         assert.equal(await page.evaluate(() => window.requests[0].url.includes('/like/removelike')), true);
       } else {
-        if (library === 'saved-shorts') {
+        if (savedShorts && !native) {
           await page.evaluate(() => { window.failRequests = true; });
           await action('remove-videos');
           await page.waitForFunction(() => window.toasts.some(text => text.includes('HTTP 500')));
@@ -108,8 +128,9 @@ try {
         await page.waitForFunction(() => document.querySelectorAll('[id="msfy-video-checkbox"]').length === 1);
         const request = await page.evaluate(() => window.requests[0]);
         if (library === 'history') assert.deepEqual(request.body.feedbackTokens, ['history-1']);
-        if (library === 'saved-shorts') assert.deepEqual(request.body.feedbackTokens, ['saved-1']);
-        if (library === 'saved-shorts') {
+        if (savedShorts && !native) assert.deepEqual(request.body.feedbackTokens, ['saved-1']);
+        if (native) assert.equal(request.native, true, 'invokes YouTube native removal when tokens are absent');
+        if (savedShorts) {
           assert.equal(await page.locator('ytd-rich-item-renderer').count(), 1, 'removes the entire Shorts card');
           assert.equal(await page.evaluate(() => document.querySelector('ytd-browse').__data.data.contents.twoColumnBrowseResultsRenderer.tabs[0].tabRenderer.content.richGridRenderer.contents.length), 1, 'removes stale playlist data');
         }

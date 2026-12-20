@@ -1,6 +1,7 @@
 import { savedShortsRemovalToken } from './playlist.js';
 import { rowContainer } from './playlist-view.js';
 import { removeLikedItems } from './liked-work.js';
+import { removeSavedShortViaMenu } from './saved-shorts-menu.js';
 
 // Shared state is explicit because Liked Videos reordering and removal must coordinate.
 export function createCollectionRemoval({
@@ -132,12 +133,14 @@ export function createCollectionRemoval({
         if (!active()) break;
         try {
           const token = savedShortsRemovalToken(items, id) || savedShortsRemovalToken(row.data ?? row.__data?.data, id);
-          if (!token) throw new Error(getMessages().invalidData);
-          await request('/youtubei/v1/feedback', { feedbackTokens: [token] });
+          if (token) await request('/youtubei/v1/feedback', { feedbackTokens: [token] });
+          else await removeSavedShortViaMenu(row, active);
           if (!active()) break;
           row.remove();
           for (let index = items.length - 1; index >= 0; index--) {
-            if (savedShortsRemovalToken(items[index], id) === token) items.splice(index, 1);
+            const matches = token ? savedShortsRemovalToken(items[index], id) === token :
+              ['contentId', 'videoId'].some(key => JSON.stringify(items[index]).includes(`"${key}":"${id}"`));
+            if (matches) items.splice(index, 1);
           }
           removed++;
         } catch (error) {
