@@ -28,6 +28,13 @@ jobs:
         run: pnpm zip
       - name: Build Firefox ZIP
         run: pnpm zip:firefox
+      - name: Check types and unit tests
+        run: |
+          pnpm typecheck
+          pnpm test
+      - name: Generate package checksums
+        working-directory: .output
+        run: sha256sum *-chrome.zip *-firefox.zip *-sources.zip > SHA256SUMS
       - name: Attach packages to release
         uses: softprops/action-gh-release@v2
         with:
@@ -35,4 +42,6 @@ jobs:
           files: |
             .output/*-chrome.zip
             .output/*-firefox.zip
+            .output/*-sources.zip
+            .output/SHA256SUMS
           fail_on_unmatched_files: true
