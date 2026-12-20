@@ -1,16 +1,15 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
-import { chromium } from '@playwright/test';
+import { launchBrowser, collectPageErrors, readMessages, outputDirectory, firefoxTest } from '../helpers/browser.mjs';
 
-const output = path.resolve('.output/chrome-mv3');
-const messages = JSON.parse(await readFile('src/_locales/en/messages.json', 'utf8'));
-const browser = await chromium.launch({ headless: true });
+const output = outputDirectory;
+const messages = await readMessages();
+const browser = await launchBrowser();
 try {
   const page = await browser.newPage();
   page.setDefaultTimeout(5000);
-  const errors = [];
-  page.on('pageerror', (error) => errors.push(error.message));
+  const errors = collectPageErrors(page);
   await page.route('https://extension.test/**', async (route) => {
     const file = path.join(output, new URL(route.request().url()).pathname);
     const contentType = file.endsWith('.js') ? 'application/javascript' : file.endsWith('.css') ? 'text/css' : file.endsWith('.svg') ? 'image/svg+xml' : file.endsWith('.png') ? 'image/png' : 'text/html';
@@ -56,7 +55,7 @@ try {
   await page.locator('section#shortcuts').waitFor({ state: 'visible' });
   await page.locator('nav a[href="#settings"]').click();
   await page.locator('button#configure-shortcuts').click();
-  assert.equal(await page.evaluate(() => window.openedTabs.at(-1).url), 'chrome://extensions/shortcuts');
+  assert.equal(await page.evaluate(() => window.openedTabs.at(-1).url), firefoxTest ? 'https://mzl.la/3Qwp5QQ' : 'chrome://extensions/shortcuts');
   await page.locator('#reset-callouts').click();
   assert.equal(await page.evaluate(async () => (await chrome.storage.local.get()).callout), 0);
   for (const width of [320, 768, 1440]) {

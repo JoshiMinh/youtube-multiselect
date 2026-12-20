@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { parseSelectionFile, selectionHtml } from '../src/polymer/selection-files.js';
-import { allowedExtensionUrl, validPagePreference } from '../src/bridge.js';
+import { parseSelectionFile, selectionHtml } from '../../src/polymer/selection-files.js';
+import { allowedExtensionUrl, validPagePreference } from '../../src/bridge.js';
 
 const ids = ['aaaaaaaaaaa', 'bbbbbbbbbbb'];
 test('JSON, text, and HTML selections round-trip, including files with no MIME type', () => {

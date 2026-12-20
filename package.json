@@ -11,8 +11,10 @@
     "zip": "wxt zip",
     "zip:firefox": "wxt zip -b firefox",
     "typecheck": "tsc --noEmit",
-    "test": "node --test tests/*.test.mjs",
-    "test:browser": "node tests/runtime.mjs && node tests/single-video-menu.mjs && node tests/liked-dragging.mjs && node tests/options.mjs && node tests/libraries.mjs && node tests/hardening.mjs && node tests/ui.mjs && node tests/performance.mjs",
+    "test": "node --test tests/unit/*.test.mjs",
+    "test:browser": "node scripts/test-browser.mjs",
+    "test:browser:firefox": "node scripts/test-browser.mjs --firefox",
+    "test:dev": "node tests/development/reload.mjs",
     "postinstall": "wxt prepare"
   },
   "devDependencies": {

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { relikePrefix, moveLikedItems } from '../src/polymer/liked-order.js';
+import { relikePrefix, moveLikedItems } from '../../src/polymer/liked-order.js';
 
 test('Liked Videos reorder re-likes the smallest possible prefix', () => {
   const current = ['a', 'b', 'c', 'd', 'e'];

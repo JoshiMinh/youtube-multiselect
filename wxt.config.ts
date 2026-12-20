@@ -1,11 +1,8 @@
-import { cp, rm } from 'node:fs/promises';
-import { execFile } from 'node:child_process';
-import { promisify } from 'node:util';
+import { copyFile, mkdir, readdir, rm, rmdir } from 'node:fs/promises';
 import path from 'node:path';
 import { defineConfig } from 'wxt';
 
-const execFileAsync = promisify(execFile);
-const viteCli = path.resolve('node_modules/vite/bin/vite.js');
+const localesDir = path.resolve('src/_locales');
 
 export default defineConfig({
   publicDir: 'assets',
@@ -16,20 +13,45 @@ export default defineConfig({
     firefoxDataCollection: true,
   },
   hooks: {
-    'build:before': async () => {
-      await Promise.all([
-        execFileAsync(process.execPath, [viteCli, 'build', '--config', 'polymer.vite.config.ts'], {
-          cwd: path.resolve('.'),
-          windowsHide: true,
-        }),
-        cp(path.resolve('src/_locales'), path.resolve('assets/_locales'), { recursive: true }),
-      ]);
+    'zip:start': (wxt) => {
+      // WXT excludes test/spec files by default. Keep the source archive's
+      // documented test commands usable alongside its build inputs.
+      wxt.config.zip.excludeSources = wxt.config.zip.excludeSources.filter(
+        pattern => pattern !== '**/*.+(test|spec).?(c|m)+(j|t)s?(x)',
+      );
     },
-    'build:done': async () => {
-      await Promise.all([
-        rm(path.resolve('assets/polymer.js'), { force: true }),
-        rm(path.resolve('assets/_locales'), { recursive: true, force: true }),
-      ]);
+    'build:publicAssets': async (_wxt, files) => {
+      for (const locale of await readdir(localesDir, { withFileTypes: true })) {
+        if (!locale.isDirectory()) continue;
+        files.push({
+          absoluteSrc: path.join(localesDir, locale.name, 'messages.json'),
+          relativeDest: `_locales/${locale.name}/messages.json`,
+        });
+      }
+    },
+    // A config restart replaces the watcher; attach on every start.
+    'server:started': (wxt, server) => {
+      server.watcher.add(localesDir);
+      server.watcher.on('all', (event, file) => {
+        const relative = path.relative(localesDir, path.resolve(file));
+        if (relative.startsWith('..') || path.isAbsolute(relative) || path.basename(relative) !== 'messages.json') return;
+        if (!['add', 'change', 'unlink'].includes(event)) return;
+        const destination = path.join(wxt.config.outDir, '_locales', relative);
+        void (async () => {
+          if (event === 'unlink') {
+            await rm(destination, { force: true });
+            // Chromium rejects a locale folder whose messages file is missing.
+            await rmdir(path.dirname(destination)).catch(error => {
+              if (error.code !== 'ENOENT' && error.code !== 'ENOTEMPTY') throw error;
+            });
+          }
+          else {
+            await mkdir(path.dirname(destination), { recursive: true });
+            await copyFile(file, destination);
+          }
+          server.ws.send('wxt:reload-extension');
+        })().catch(error => wxt.logger.error('Failed to update locale:', error));
+      });
     },
   },
   manifest: ({ browser }) => ({

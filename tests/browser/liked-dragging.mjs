@@ -1,19 +1,17 @@
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
-import { chromium } from '@playwright/test';
+import { launchBrowser, collectPageErrors, readBundle, readMessages, sessionCookie, installSessionConfig } from '../helpers/browser.mjs';
 
-const bundle = await readFile('.output/chrome-mv3/polymer.js', 'utf8');
-const messages = Object.fromEntries(Object.entries(JSON.parse(await readFile('src/_locales/en/messages.json', 'utf8'))).map(([key, entry]) => [key, entry.message]));
-const browser = await chromium.launch({ headless:true });
+const bundle = await readBundle();
+const messages = await readMessages('en', { flatten: true });
+const browser = await launchBrowser();
 try {
   for (const layout of ['legacy', 'rich', 'section']) {
     const modern = layout !== 'legacy';
     const context = await browser.newContext({ viewport:{ width:1000, height:700 } });
-    await context.addCookies([{ name:'SAPISID', value:'fixture', domain:'www.youtube.com', path:'/' }]);
+    await context.addCookies([sessionCookie()]);
     const page = await context.newPage();
     page.setDefaultTimeout(5000);
-    const errors = [];
-    page.on('pageerror', error => errors.push(error.message));
+    const errors = collectPageErrors(page);
     await page.route('**/*', route => route.fulfill({ contentType:'text/html', body:`<!doctype html><html dark><head><style>
       html { --paper-listbox-color:#f1f1f1; --primary-text-color:#f1f1f1; }
       body { margin:24px; background:#0f0f0f; color:#f1f1f1; font:14px Arial; min-height:2000px; }
@@ -28,6 +26,7 @@ try {
       #end { height:30px; }
     </style></head><body><ytd-app><div id="end" class="ytd-masthead"></div><ytd-browse class="ytd-page-manager" role="main" page-subtype="playlist"><yt-item-section-renderer><div id="rows"></div></yt-item-section-renderer></ytd-browse><ytd-popup-container><tp-yt-iron-dropdown hidden><ytd-menu-popup-renderer><tp-yt-paper-listbox role="menu"></tp-yt-paper-listbox></ytd-menu-popup-renderer></tp-yt-iron-dropdown></ytd-popup-container></ytd-app></body></html>` }));
     await page.goto('https://www.youtube.com/playlist?list=LL');
+    await installSessionConfig(page);
     await page.evaluate(({ modern, layout }) => {
       window.serverOrder = ['aaaaaaaaaaa','bbbbbbbbbbb','ccccccccccc','ddddddddddd'];
       window.loaded = 3;
@@ -61,7 +60,7 @@ try {
           host.__data.data = raw();
         }
       });
-      window.ytcfg = { get:key => ({ LOGGED_IN:true, INNERTUBE_CONTEXT:{ client:{} }, INNERTUBE_API_KEY:'fixture' })[key] };
+
       window.requests = []; window.toasts = [];
       document.querySelector('ytd-popup-container').handleOpenPopupAction = event => toasts.push(event.openPopupAction.popup.notificationActionRenderer.responseText.simpleText);
       window.fetch = async (url, init) => {

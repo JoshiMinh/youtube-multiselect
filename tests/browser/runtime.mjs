@@ -1,20 +1,19 @@
 // Offline browser regression checks against the production bundles. Run after a build.
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { chromium } from '@playwright/test';
+import { launchBrowser, collectPageErrors, readBundle, readMessages, sessionCookie, installSessionConfig } from '../helpers/browser.mjs';
 
-const content = await readFile(new URL('../.output/chrome-mv3/content-scripts/content.js', import.meta.url), 'utf8');
-const polymer = await readFile(new URL('../.output/chrome-mv3/polymer.js', import.meta.url), 'utf8');
-const messages = JSON.parse(await readFile(new URL('../src/_locales/en/messages.json', import.meta.url), 'utf8'));
-const browser = await chromium.launch({ headless: true });
+const content = await readBundle('content-scripts/content.js');
+const polymer = await readBundle();
+const messages = await readMessages();
+const browser = await launchBrowser();
 try {
  for (const nativeWrapper of [false, true]) {
   const context = await browser.newContext();
-  await context.addCookies([{ name: 'SAPISID', value: 'fixture', domain: 'www.youtube.com', path: '/' }]);
+  await context.addCookies([sessionCookie()]);
   const page = await context.newPage();
   page.setDefaultTimeout(5000);
-  const errors = [];
-  page.on('pageerror', (error) => errors.push(error.message));
+  const errors = collectPageErrors(page);
   const ids = ['aaaaaaaaaaa', 'bbbbbbbbbbb', 'ccccccccccc', 'ddddddddddd'];
   const html = `<html data-cast-api-enabled><head><meta charset="utf-8"><style>
     #grid { display:flex; gap:16px; align-items:flex-start; }
@@ -33,6 +32,7 @@ try {
     body: route.request().url().endsWith('/polymer.js') ? polymer : html,
   }));
   await page.goto('https://www.youtube.com/playlist?list=fixture');
+    await installSessionConfig(page);
   await page.evaluate(({ messages, ids, nativeWrapper }) => {
     document.querySelectorAll('ytd-rich-item-renderer').forEach((row) => {
       row.firstElementChild.append(...[...row.children].slice(1));
@@ -83,7 +83,7 @@ try {
       }
       disconnectedCallback() { definition.detached(); }
     });
-    window.ytcfg = { get: (key) => ({ LOGGED_IN: true, INNERTUBE_CONTEXT: { client: {} }, INNERTUBE_API_KEY: 'fixture' })[key] };
+
     const items = ids.map((id, index) => ({ richItemRenderer: { content: { [index < 2 ? 'shortsLockupViewModel' : 'lockupViewModel']: { contentId: id, menu: { playlistSetVideoId: `set-${id}` } } } } }));
     const data = {
       header: { playlistHeaderRenderer: { playlistId: 'fixture' } },

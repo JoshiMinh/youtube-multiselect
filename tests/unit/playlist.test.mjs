@@ -1,6 +1,31 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { playlistContents, playlistSetVideoId, playlistTab, stepMove } from '../src/polymer/playlist.js';
+import { playlistContents, playlistSetVideoId, playlistTab, savedShortsRemovalToken, stepMove } from '../../src/polymer/playlist.js';
+
+test('Saved Shorts removal matches the delete menu item regardless of property order', () => {
+  for (const icon of [{ imageName: 'DELETE' }, { iconType: 'DELETE' }, { iconName: 'DELETE' }]) {
+    const data = [{ richItemRenderer: { content: { shortsLockupViewModel: {
+      contentId: 'short-id', menu: { items: [
+        { listItemViewModel: { leadingImage: { iconType: 'FLAG' }, onTap: { feedbackEndpoint: { feedbackToken: 'report' } } } },
+        { listItemViewModel: { onTap: { innertubeCommand: { feedbackEndpoint: { feedbackToken: 'remove' } } }, leadingImage: icon } },
+      ] },
+    } } } }];
+    assert.equal(savedShortsRemovalToken(data, 'short-id'), 'remove');
+    assert.equal(savedShortsRemovalToken(data, 'other-id'), undefined);
+  }
+  assert.equal(savedShortsRemovalToken({ contentId: 'short-id', menu: { items: [
+    { icon: { iconType: 'DELETE' } },
+    { icon: { iconType: 'FLAG' }, feedbackToken: 'report' },
+  ] } }, 'short-id'), undefined, 'never borrows a neighbouring action token');
+});
+
+test('reads Saved Shorts grids without a two-column tab renderer', () => {
+  const items = [{ richItemRenderer: { content: { shortsLockupViewModel: { contentId: 'short-id' } } } }];
+  assert.equal(playlistContents({ contents: { richGridRenderer: { contents: items } } }), items);
+  assert.equal(playlistContents({ contents: { singleColumnBrowseResultsRenderer: { tabs: [
+    { tabRenderer: { selected: true, content: { richGridRenderer: { contents: items } } } },
+  ] } } }), items);
+});
 
 test('reads selected Shorts tab instead of the first Videos tab', () => {
   const items = [{ richItemRenderer: { content: { shortsLockupViewModel: { contentId: 'short-id', menu: { playlistSetVideoId: 'set-short' } } } } }];

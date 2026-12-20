@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { toolbarMenuPosition } from '../src/polymer/menu-position.js';
+import { toolbarMenuPosition } from '../../src/polymer/menu-position.js';
 
 test('toolbar menu aligns to the actual toolbar with an eight-pixel gap', () => {
   const anchor = { top:820, bottom:870, right:780 };

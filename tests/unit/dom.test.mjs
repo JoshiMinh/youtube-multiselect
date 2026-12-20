@@ -3,7 +3,7 @@ import { readFile, readdir } from 'node:fs/promises';
 import test from 'node:test';
 
 test('page runtime builds DOM without HTML parsing sinks or trust policies', async () => {
-  const directory = new URL('../src/polymer/', import.meta.url);
+  const directory = new URL('../../src/polymer/', import.meta.url);
   for (const file of await readdir(directory)) {
     if (!file.endsWith('.js')) continue;
     const source = await readFile(new URL(file, directory), 'utf8');

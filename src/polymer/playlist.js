@@ -1,11 +1,12 @@
 // Read the active playlist view, including Shorts tabs and nested rich grids.
 export function playlistTab(data) {
-  const tabs = data?.contents?.twoColumnBrowseResultsRenderer?.tabs ?? [];
+  const tabs = data?.contents?.twoColumnBrowseResultsRenderer?.tabs ??
+    data?.contents?.singleColumnBrowseResultsRenderer?.tabs ?? [];
   return tabs.find((tab) => tab.tabRenderer?.selected)?.tabRenderer ?? tabs[0]?.tabRenderer;
 }
 
 export function playlistContents(data) {
-  const content = playlistTab(data)?.content;
+  const content = playlistTab(data)?.content ?? data?.contents;
   const find = (node) => {
     if (!node || typeof node !== 'object') return;
     for (const key of ['playlistVideoListRenderer', 'richGridRenderer']) {
@@ -21,6 +22,42 @@ export function playlistContents(data) {
     }
   };
   return find(content);
+}
+
+// Find a removal token inside its own menu item, independently of JSON key order.
+// Other menu actions (for example, reporting a Short) can carry feedback tokens too.
+export function savedShortsRemovalToken(data, videoId) {
+  const visit = (node, find) => {
+    if (!node || typeof node !== 'object') return;
+    const result = find(node);
+    if (result) return result;
+    for (const value of Object.values(node)) {
+      const result = visit(value, find);
+      if (result) return result;
+    }
+  };
+  const deleteIcon = (node) => ['imageName', 'iconType', 'iconName'].some(key => node[key] === 'DELETE');
+  const hasDeleteIcon = (node) => node && typeof node === 'object' && !Array.isArray(node) &&
+    (deleteIcon(node) || Object.values(node).some(hasDeleteIcon));
+  const tokenInMenu = (node) => {
+    if (Array.isArray(node)) {
+      for (const item of node) {
+        const token = tokenInMenu(item);
+        if (token) return token;
+      }
+      return;
+    }
+    if (!node || typeof node !== 'object') return;
+    // Recurse first so a token cannot be taken from a neighbouring menu item.
+    for (const value of Object.values(node)) {
+      const token = tokenInMenu(value);
+      if (token) return token;
+    }
+    if (hasDeleteIcon(node)) {
+      return visit(node, value => typeof value.feedbackToken === 'string' && value.feedbackToken);
+    }
+  };
+  return visit(data, node => (node.videoId === videoId || node.contentId === videoId) && tokenInMenu(node));
 }
 
 export function playlistSetVideoId(data, videoId) {

@@ -12,8 +12,10 @@ work of the copyright holder:
   - README.md and this file
 
 It does not apply to material derived from the original "Multiselect for
-YouTube" extension by Pollux, which includes src/polymer.js and
-src/_locales/. The copyright holder has no right to license that material
+YouTube" extension by Pollux, which includes src/polymer/core.js, the derived
+code extracted into src/polymer/playlist-view.js and
+src/polymer/collection-removal.js, and src/_locales/.
+The copyright holder has no right to license that material
 and grants no rights in it. Its use is governed by whatever terms its own
 author has set or has not set.
 

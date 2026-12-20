@@ -1,19 +1,17 @@
 // Offline checks of the native single-video menu against the production bundle.
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
-import { chromium } from '@playwright/test';
+import { launchBrowser, collectPageErrors, readBundle, readMessages, sessionCookie } from '../helpers/browser.mjs';
 
-const bundle = await readFile('.output/chrome-mv3/polymer.js', 'utf8');
-const catalog = JSON.parse(await readFile('src/_locales/en/messages.json', 'utf8'));
+const bundle = await readBundle();
+const catalog = await readMessages();
 const messages = Object.fromEntries(Object.entries(catalog).map(([key, value]) => [key, value.message]));
-const browser = await chromium.launch({ headless: true });
+const browser = await launchBrowser();
 try {
   const context = await browser.newContext({ viewport: { width: 900, height: 600 } });
-  await context.addCookies([{ name: 'SAPISID', value: 'fixture', domain: 'www.youtube.com', path: '/' }]);
+  await context.addCookies([sessionCookie()]);
   const page = await context.newPage();
   page.setDefaultTimeout(5000);
-  const errors = [];
-  page.on('pageerror', error => errors.push(error.message));
+  const errors = collectPageErrors(page);
   await page.route('https://www.youtube.com/**', route => route.fulfill({ contentType: 'text/html', body: `<!doctype html>
     <html dark><head><style>
       html { --yt-spec-text-primary:#f1f1f1; --yt-spec-10-percent-layer:rgba(255,255,255,.12); }

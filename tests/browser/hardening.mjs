@@ -1,19 +1,17 @@
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
-import { chromium } from '@playwright/test';
+import { launchBrowser, collectPageErrors, readBundle, readMessages } from '../helpers/browser.mjs';
 
-const polymer = await readFile('.output/chrome-mv3/polymer.js', 'utf8');
-const catalog = JSON.parse(await readFile('src/_locales/en/messages.json', 'utf8'));
+const polymer = await readBundle();
+const catalog = await readMessages();
 const messages = Object.fromEntries(Object.entries(catalog).map(([key, entry]) => [key, entry.message]));
 const malicious = '<img src=x onerror="window.injected=true">';
-const browser = await chromium.launch({ headless: true });
+const browser = await launchBrowser();
 try {
   for (const mode of ['strict', 'site-policy', 'no-api']) {
     const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
     const page = await context.newPage();
     page.setDefaultTimeout(5000);
-    const errors = [];
-    page.on('pageerror', (error) => errors.push(error.message));
+    const errors = collectPageErrors(page);
     const policy = mode === 'site-policy' ? 'trusted-types default' : "trusted-types 'none'";
     const csp = mode === 'no-api' ? '' : `require-trusted-types-for 'script'; ${policy}`;
     await page.route('**/*', (route) => route.fulfill({

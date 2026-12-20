@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createLikedOrderQueue, removeLikedItems } from '../src/polymer/liked-work.js';
-import { stationaryLikedItems } from '../src/polymer/liked-order.js';
+import { createLikedOrderQueue, removeLikedItems } from '../../src/polymer/liked-work.js';
+import { stationaryLikedItems } from '../../src/polymer/liked-order.js';
 
 const deferred = () => {
   let resolve;

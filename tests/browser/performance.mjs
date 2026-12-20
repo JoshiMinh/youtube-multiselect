@@ -1,16 +1,15 @@
 // Count extension work rather than asserting machine-dependent wall-clock times.
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { chromium } from '@playwright/test';
+import { launchBrowser, collectPageErrors, readBundle, readMessages } from '../helpers/browser.mjs';
 
 const baseline = process.env.PERF_BASELINE;
-const bundle = await readFile(baseline || '.output/chrome-mv3/polymer.js', 'utf8');
-const messages = Object.fromEntries(Object.entries(JSON.parse(await readFile('src/_locales/en/messages.json', 'utf8'))).map(([key, value]) => [key, value.message]));
-const browser = await chromium.launch({ headless: true });
+const bundle = baseline ? await readFile(baseline, 'utf8') : await readBundle();
+const messages = await readMessages('en', { flatten: true });
+const browser = await launchBrowser();
 try {
   const page = await browser.newPage({ viewport: { width:1280, height:800 } });
-  const errors = [];
-  page.on('pageerror', error => errors.push(error.message));
+  const errors = collectPageErrors(page);
   await page.route('**/*', route => route.fulfill({ contentType:'text/html', body:`<!doctype html><style>
     yt-lockup-view-model { display:block; position:relative; width:200px; height:140px; }
     yt-thumbnail-view-model { display:block; width:200px; height:112px; }

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { matchesDuration, parseDurationInput, sortedVideos, videoDuration } from '../src/polymer/sort-videos.js';
+import { matchesDuration, parseDurationInput, sortedVideos, videoDuration } from '../../src/polymer/sort-videos.js';
 
 test('duration thresholds accept mm:ss and hh:mm:ss and compare strictly', () => {
   assert.equal(parseDurationInput('5:00'), 300);

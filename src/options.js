@@ -26,7 +26,6 @@
     i = o.i18n.getMessage("extensionName") || "Youtube Multiselect",
     c = -1 !== navigator.userAgent.indexOf("Firefox/"),
     s = -1 !== navigator.userAgent.indexOf("Edg/"),
-    a = "/popup.html" === location.pathname,
     u = t.querySelector(".settings"),
     settingsSlot = t.querySelector(".settings-slot") || u;
   function r(o, n) {
@@ -47,8 +46,7 @@
   function l(t, n) {
     t?.addEventListener("click", (t) => {
       t.preventDefault(),
-        o.tabs.create({ url: n, active: !0 }),
-        c && a && window.close();
+        o.tabs.create({ url: n, active: !0 });
     });
   }
   o.storage.onChanged.addListener((t, area) => {
@@ -67,32 +65,16 @@
     (async function () {
       const e = await o.storage.local.get();
       e.dark && t.documentElement.setAttribute("dark", ""),
-        a
-          ? (function () {
-              const n = t.createElement("header");
-              (n.innerHTML = `<img src="icon_24.png"><span>${i}</span><button id="help"><img src="help.svg"></button>`),
-                n
-                  .querySelector("#help")
-                  .addEventListener(
-                    "click",
-                    () => (o.runtime.openOptionsPage(), c && window.close())
-                  ),
-                u.appendChild(n);
-            })()
-          : ((t.title = i),
-            t
-              .querySelectorAll("[data-text]")
-              .forEach(
-                (t) => (t.innerText = o.i18n.getMessage(t.dataset.text))
-              ),
-            t
-              .querySelectorAll("[data-html]")
-              .forEach(
-                (t) => (t.innerHTML = o.i18n.getMessage(t.dataset.html))
-              )),
-            t
-              .querySelectorAll("[data-aria]")
-              .forEach((t) => t.setAttribute("aria-label", o.i18n.getMessage(t.dataset.aria))),
+        (t.title = i),
+        t.querySelectorAll("[data-text]").forEach(
+          (node) => (node.innerText = o.i18n.getMessage(node.dataset.text))
+        ),
+        t.querySelectorAll("[data-html]").forEach(
+          (node) => (node.innerHTML = o.i18n.getMessage(node.dataset.html))
+        ),
+        t.querySelectorAll("[data-aria]").forEach(
+          (node) => node.setAttribute("aria-label", o.i18n.getMessage(node.dataset.aria))
+        ),
         (function (e) {
           const i = (t) => `<span>${o.i18n.getMessage(t) || t}</span>`,
             c = t.createElement("ul");
@@ -143,7 +125,7 @@
               .querySelector("#reset-callouts")
               .addEventListener(
                 "click",
-                () => (o.storage.local.set({ callout: 0 }), a && window.close())
+                () => o.storage.local.set({ callout: 0 })
               ),
             settingsSlot.appendChild(n);
         })(),

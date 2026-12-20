@@ -1,21 +1,20 @@
 import assert from 'node:assert/strict';
 import { readFile, readdir } from 'node:fs/promises';
 import path from 'node:path';
-import { chromium } from '@playwright/test';
+import { launchBrowser, collectPageErrors, readBundle } from '../helpers/browser.mjs';
 
-const bundle = await readFile('.output/chrome-mv3/polymer.js', 'utf8');
+const bundle = await readBundle();
 const catalog = async (locale) => Object.fromEntries(Object.entries(JSON.parse(await readFile(`src/_locales/${locale}/messages.json`, 'utf8'))).map(([key, value]) => [key, value.message]));
 const contentSource = await readFile('entrypoints/content/index.ts', 'utf8');
 const messageKeys = [...contentSource.match(/const MESSAGE_KEYS = \[([\s\S]*?)\];/)[1].matchAll(/'([^']+)'/g)].map(match => match[1]);
 const bridgeMessages = (catalog) => Object.fromEntries(messageKeys.map(key => [key, catalog[key] ?? '']));
 const messages = bridgeMessages({ ...await catalog('en'), ...await catalog('ja') });
-const browser = await chromium.launch({ headless: true });
+const browser = await launchBrowser();
 try {
   const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
   const page = await context.newPage();
   page.setDefaultTimeout(5000);
-  const errors = [];
-  page.on('pageerror', (error) => errors.push(error.message));
+  const errors = collectPageErrors(page);
   await page.route('https://www.youtube.com/**', (route) => route.fulfill({ contentType: 'text/html', body: `<!doctype html><html lang="ja" dark><head><meta charset="utf-8"><style>
     html { --yt-spec-menu-background:#282828; --yt-spec-text-primary:#f1f1f1; --yt-spec-text-secondary:#aaa; --yt-spec-call-to-action:#3ea6ff; --yt-spec-10-percent-layer:rgba(255,255,255,.12); --primary-text-color:#f1f1f1; --paper-listbox-color:#f1f1f1; }
     body { margin:0; background:#0f0f0f; font:14px Arial,sans-serif; color:#f1f1f1; }

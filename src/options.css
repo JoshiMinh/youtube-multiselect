@@ -66,50 +66,7 @@ kbd {
   margin: 0 1px;
 }
 
-/* Popup */
-
-#popup {
-  background-color: var(--card);
-  width: 320px;
-  box-sizing: border-box;
-  padding: 8px 0 12px;
-}
-
-#popup > header {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 8px 16px 12px;
-}
-#popup > header > span {
-  flex: 1;
-  font-size: 16px;
-  line-height: 24px;
-  font-weight: 500;
-}
-#popup > header > button {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 36px;
-  height: 36px;
-  padding: 0;
-  border: none;
-  border-radius: 50%;
-  background: transparent;
-  cursor: pointer;
-}
-#popup > header > button:hover {
-  background-color: var(--hover);
-}
-#popup > header > button:active {
-  background-color: var(--pressed);
-}
-#popup > header > button > img {
-  opacity: 0.7;
-}
-
-/* Settings list (popup and options tab) */
+/* Settings list */
 
 #options {
   background-color: var(--page);

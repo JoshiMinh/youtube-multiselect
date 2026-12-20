@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import vm from 'node:vm';
 import test from 'node:test';
-import { versionBefore } from '../src/version.js';
+import { versionBefore } from '../../src/version.js';
 
 const event = () => ({ listeners: [], addListener(listener) { this.listeners.push(listener); } });
 for (const target of ['chrome-mv3', 'firefox-mv2']) {
@@ -17,7 +17,7 @@ for (const target of ['chrome-mv3', 'firefox-mv2']) {
       storage: { local: { get: async () => ({ openOptionsOnUpdate: false }), set: async (values) => calls.push(values), remove: async (keys) => calls.push(['remove', keys]) } },
       ...(target === 'firefox-mv2' ? { browserAction: action } : { action }),
     };
-    const code = await readFile(new URL(`../.output/${target}/background.js`, import.meta.url), 'utf8');
+    const code = await readFile(new URL(`../../.output/${target}/background.js`, import.meta.url), 'utf8');
     vm.runInNewContext(code, { [target === 'firefox-mv2' ? 'browser' : 'chrome']: api, console });
     assert.equal(calls[0], 'disable');
     await api.runtime.onConnect.listeners[0]({ sender: { tab: { id: 42 } } });
@@ -34,7 +34,7 @@ for (const target of ['chrome-mv3', 'firefox-mv2']) {
     calls.length = 0;
     await api.runtime.onInstalled.listeners[0]({ reason: 'update', previousVersion: '3.10.0' });
     assert.equal(calls.length, 0, '3.10 is newer than 3.4 and updates respect the settings-page preference');
-    const manifest = JSON.parse(await readFile(new URL(`../.output/${target}/manifest.json`, import.meta.url), 'utf8'));
+    const manifest = JSON.parse(await readFile(new URL(`../../.output/${target}/manifest.json`, import.meta.url), 'utf8'));
     assert.deepEqual(manifest.permissions, ['storage']);
     if (target === 'firefox-mv2') assert.deepEqual(manifest.browser_specific_settings.gecko.data_collection_permissions.required, ['none']);
   });
