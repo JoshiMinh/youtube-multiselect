@@ -29,17 +29,53 @@ export function matchesDuration(seconds, threshold, longer) {
   return Number.isFinite(seconds) && Number.isFinite(threshold) && (longer ? seconds > threshold : seconds < threshold);
 }
 
+// YouTube localizes relative dates independently of the extension UI language.
+// Build patterns from the same locale rules used by the browser, including
+// plural forms and languages that put the unit before the number.
+let relativePatterns;
+const cleanDateText = value => value.replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, '').replace(/[\u00a0\u202f]/g, ' ');
+const escapePattern = value => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s*');
+function getRelativePatterns() {
+  if (relativePatterns) return relativePatterns;
+  const units = { second: 1, minute: 60, hour: 3600, day: 86400, week: 604800, month: 2629800, year: 31557600 };
+  const locales = ['en', 'ja', 'es', 'de', 'fr', 'ru', 'tr', 'pt', 'ko', 'zh', 'pl', 'it'];
+  relativePatterns = [];
+  if (typeof Intl.RelativeTimeFormat === 'function') for (const locale of locales) {
+    const formatter = new Intl.RelativeTimeFormat(locale, { numeric: 'always' });
+    for (const [unit, seconds] of Object.entries(units)) for (const count of [1, 2, 5, 11, 21]) {
+      const parts = formatter.formatToParts(-count, unit);
+      const pattern = parts.map(part => part.type === 'integer' ? '(\\d[\\d,]*)' : escapePattern(cleanDateText(part.value))).join('');
+      if (pattern.includes('(\\d[\\d,]*)')) relativePatterns.push([new RegExp(pattern, 'i'), seconds]);
+    }
+  }
+  // YouTube also uses these variants of the Japanese month spelling.
+  relativePatterns.push([/(\d[\d,]*)\s*(秒|分|時間|日|週間|か月|ヶ月|カ月|年)前/, null]);
+  return relativePatterns;
+}
+
 function date(data, row, now) {
   for (const value of [data.publishDate, data.uploadDate, data.microformat?.playerMicroformatRenderer?.publishDate, row?.querySelector('time[datetime]')?.getAttribute('datetime')]) {
     if (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}(?:$|T)/.test(value) && Number.isFinite(Date.parse(value))) return Date.parse(value);
   }
-  const value = text(data.publishedTimeText).trim() || Array.from(row?.querySelectorAll('yt-content-metadata-view-model, #video-info, #metadata-line, ytd-video-meta-block') ?? [], (node) => node.textContent).join(' ');
-  const absolute = value.match(/\b\d{4}-\d{2}-\d{2}\b/);
-  if (absolute && Number.isFinite(Date.parse(absolute[0]))) return Date.parse(absolute[0]);
-  const relative = value.match(/(\d[\d,]*)\s*(second|minute|hour|day|week|month|year)s?\s+ago/i) ?? value.match(/(\d[\d,]*)\s*(秒|分|時間|日|週間|か月|ヶ月|年)前/);
-  if (!relative) return null;
-  const units = {second:1,minute:60,hour:3600,day:86400,week:604800,month:2629800,year:31557600,'秒':1,'分':60,'時間':3600,'日':86400,'週間':604800,'か月':2629800,'ヶ月':2629800,'年':31557600};
-  return now - Number(relative[1].replaceAll(',', '')) * units[relative[2].toLowerCase()] * 1000;
+  const candidates = [text(data.publishedTimeText), text(data.videoInfo), text(data.dateText),
+    ...Array.from(row?.querySelectorAll('yt-content-metadata-view-model, #video-info, #metadata-line, ytd-video-meta-block') ?? [], (node) => node.textContent ?? '')];
+  const units = {'秒':1,'分':60,'時間':3600,'日':86400,'週間':604800,'か月':2629800,'ヶ月':2629800,'カ月':2629800,'年':31557600};
+  for (const candidate of candidates) {
+    const value = cleanDateText(candidate);
+    const absolute = value.match(/\b\d{4}-\d{2}-\d{2}\b/);
+    if (absolute && Number.isFinite(Date.parse(absolute[0]))) return Date.parse(absolute[0]);
+    // Playlist cards commonly display compact ages such as "4y ago".
+    const compact = value.match(/\b(\d[\d,]*)\s*(s|sec|m|min|h|hr|d|w|wk|mo|y|yr)s?\s+ago\b/i);
+    if (compact) {
+      const compactUnits = { s:1, sec:1, m:60, min:60, h:3600, hr:3600, d:86400, w:604800, wk:604800, mo:2629800, y:31557600, yr:31557600 };
+      return now - Number(compact[1].replaceAll(',', '')) * compactUnits[compact[2].toLowerCase()] * 1000;
+    }
+    for (const [pattern, seconds] of getRelativePatterns()) {
+      const relative = value.match(pattern);
+      if (relative) return now - Number(relative[1].replaceAll(',', '')) * (seconds ?? units[relative[2]]) * 1000;
+    }
+  }
+  return null;
 }
 
 export function sortedVideos(items, field, direction, now = Date.now()) {

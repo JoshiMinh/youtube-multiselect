@@ -1699,6 +1699,13 @@ export default function runPolymer() {
         const top = (playlistContents(fresh) ?? []).map(item =>
           JSON.stringify(item).match(/"(?:contentId|videoId)":"([\w-]{11})"/)?.[1]).filter(Boolean);
         if (top.length && expectTop.slice(0, top.length).every((id, i) => top[i] === id)) break;
+        if (tries === 5) {
+          // Browse can lag behind the edit endpoint. Keep the local order until
+          // YouTube returns the saved order instead of rendering stale data.
+          console.warn('[multi-select] Playlist browse has not caught up with the saved order');
+          restore();
+          return;
+        }
         await new Promise((resolve) => setTimeout(resolve, 1500));
       }
       host.data = fresh;
@@ -1767,6 +1774,13 @@ export default function runPolymer() {
         action: "ACTION_MOVE_VIDEO_AFTER",
         ...(previous ? { movedSetVideoIdPredecessor: U(previous.querySelector(x)) } : {}),
       }));
+    // The edit moves the selected block after its preceding row. Browse may
+    // briefly return the old order after the edit succeeds.
+    const all = P(), selectedSet = new Set(selected), firstIndex = all.indexOf(first);
+    const remaining = all.filter(checkbox => !selectedSet.has(checkbox));
+    const insertAt = all.slice(0, Math.max(0, firstIndex)).filter(checkbox => !selectedSet.has(checkbox)).length;
+    const orderedSelection = order.map(id => selected[setVideoIds.indexOf(id)]);
+    const expected = [...remaining.slice(0, insertAt), ...orderedSelection, ...remaining.slice(insertAt)].map(F);
     const request = {
       commandMetadata: {
         webCommandMetadata: {
@@ -1791,7 +1805,7 @@ export default function runPolymer() {
       z.counts.move += order.length;
       ct();
       Kt(`✔️   ${message} (${order.length})`);
-      softRefresh();
+      softRefresh(expected.every(Boolean) ? expected : undefined);
     });
     return !0;
   }
