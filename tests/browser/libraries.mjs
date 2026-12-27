@@ -31,7 +31,7 @@ try {
     await page.route('**/*', (route) => route.fulfill({ body: html, contentType: 'text/html' }));
     await page.goto(url);
     await installSessionConfig(page);
-    await page.evaluate(({ ids, list, tag, music }) => {
+    await page.evaluate(({ ids, list, tag, music, library }) => {
       const items = ids.map((id, index) => ({ playlistVideoRenderer: { videoId: id, setVideoId: `set-${index}` } }));
       const raw = {
         header: { playlistHeaderRenderer: { playlistId: list, isEditable: list === 'fixture' } },
@@ -53,6 +53,25 @@ try {
         };
       });
       if (music) document.querySelector('ytmusic-playlist-shelf-renderer').data = { contents: items, playlistId: list };
+      if (library === 'playlist') {
+        // YouTube can render continuation pages in separate containers and
+        // expose edit IDs only in the playlist browse response.
+        document.querySelectorAll(tag).forEach((row, index) => {
+          delete row.data.setVideoId;
+          row.data.publishDate = index ? '2021-01-01' : '2020-01-01';
+          row.data.shortBylineText = { simpleText: index ? 'Beta' : 'Alpha' };
+          const section = document.createElement('div');
+          row.replaceWith(section);
+          section.append(row);
+        });
+        const rows = document.querySelector('#rows');
+        const list = document.createElement('ytd-playlist-video-list-renderer');
+        list.append(...rows.children);
+        rows.append(list);
+        const suggestions = document.createElement('ytd-item-section-renderer');
+        suggestions.innerHTML = '<h2>Suggestions</h2><ytd-playlist-video-renderer><a href="/watch?v=ccccccccccc">Suggested video</a></ytd-playlist-video-renderer>';
+        rows.append(suggestions);
+      }
 
       window.requests = [];
       window.toasts = [];
@@ -62,7 +81,7 @@ try {
         window.requests.push({ url, body: JSON.parse(init.body) });
         return { ok: !window.failRequests, status: window.failRequests ? 500 : 200, json: async () => url.includes('/browse?') ? raw : {} };
       };
-    }, { ids, list, tag, music });
+    }, { ids, list, tag, music, library });
     if (native) await page.evaluate(({ path }) => {
       const contents = document.querySelector('ytd-browse').__data.data.contents.twoColumnBrowseResultsRenderer.tabs[0].tabRenderer.content.richGridRenderer.contents;
       contents.forEach(item => { item.richItemRenderer.content.shortsLockupViewModel.menu = {}; });
@@ -89,6 +108,10 @@ try {
     await page.locator('[id^="msfy-toggle-bar-button-"] > yt-icon-button').click();
     const boxes = page.locator('[id="msfy-video-checkbox"]');
     assert.equal(await boxes.count(), 2);
+    if (library === 'playlist') {
+      assert.equal(await page.locator('ytd-item-section-renderer [id="msfy-video-checkbox"]').count(), 0,
+        'suggested videos are excluded from playlist selection');
+    }
     if (savedShorts) {
       await page.locator('[id^="msfy-bar-"] #select').click();
       assert.equal(await page.locator('[id="msfy-video-checkbox"][checked]').count(), 2, 'select all includes each nested Short exactly once');
@@ -98,6 +121,18 @@ try {
       await page.locator('[id^="msfy-bar-"] #menu').click();
       await page.locator(`#msfy-action-${id}`).click();
     };
+    if (library === 'playlist') {
+      await page.locator('[id^="msfy-bar-"] #select').click();
+      await action('sort-date-desc');
+      await page.waitForFunction(() => window.requests.some(r => r.body?.actions?.[0]?.action === 'ACTION_MOVE_VIDEO_AFTER'));
+      const edit = await page.evaluate(() => window.requests.find(r => r.body?.actions?.[0]?.action === 'ACTION_MOVE_VIDEO_AFTER'));
+      assert.deepEqual(edit.body.actions.map(a => a.setVideoId), ['set-0', 'set-1']);
+      await page.locator('[id^="msfy-bar-"] #select').click();
+      await action('group-by-channel');
+      await page.waitForFunction(() => window.requests.filter(r => r.body?.actions?.[0]?.action === 'ACTION_MOVE_VIDEO_AFTER').length === 2);
+      await page.locator('[id^="msfy-bar-"] #unselect').click();
+      await page.evaluate(() => { window.requests = []; });
+    }
     if (music) {
       await action('select-duplicates');
       assert.equal(await boxes.nth(1).getAttribute('checked'), '');

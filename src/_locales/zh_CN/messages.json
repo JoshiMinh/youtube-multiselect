@@ -384,7 +384,7 @@
       "message": "Upload date: newest first"
    },
    "sortMissingData": {
-      "message": "No usable duration or upload date is available for the selection."
+      "message": "No usable duration, upload date, or view count is available for the selection."
    },
    "menuFiles": {
       "message": "Import / Export"
@@ -400,5 +400,20 @@
    },
    "menuDate": {
       "message": "Upload date"
+   },
+   "menuViews": {
+      "message": "观看次数"
+   },
+   "sortViewsAsc": {
+      "message": "观看次数从少到多"
+   },
+   "sortViewsDesc": {
+      "message": "观看次数从多到少"
+   },
+   "channelMissingData": {
+      "message": "无法获取所选视频的频道名称。"
+   },
+   "loadingUploadDates": {
+      "message": "正在读取上传日期…"
    }
 }

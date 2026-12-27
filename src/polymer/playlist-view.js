@@ -1,4 +1,5 @@
 import { playlistContents, playlistSetVideoId } from './playlist.js';
+import { channelName } from './channel-name.js';
 
 // The v2 Short wraps the plain element; only the outer card owns a checkbox.
 export const modernRowSelectors = [
@@ -37,9 +38,17 @@ function musicRowData(row) {
 export function createPlaylistView({ window, document, isMusic, pageSelector, checkboxSelector, selectedSelector }) {
   const isHistory = () => window.location.pathname === '/feed/history';
   const isPlaylist = () => window.location.pathname === '/playlist';
+  const playlistList = () => !isMusic && isPlaylist()
+    ? document.querySelector(`${pageSelector}[page-subtype="playlist"] ytd-playlist-video-list-renderer`) : null;
+  // Playlist pages also contain suggested videos rendered with the very same
+  // ytd-playlist-video-renderer element. Only the playlist list is editable.
+  const isPlaylistItem = row => {
+    const list = playlistList();
+    return !list || list.contains(row);
+  };
   const isVisible = checkbox => {
     const row = checkbox.parentElement?.parentElement;
-    return row && !row.closest('[hidden], [is-hidden]') && row.getClientRects().length > 0;
+    return row && isPlaylistItem(row) && !row.closest('[hidden], [is-hidden]') && row.getClientRects().length > 0;
   };
   const checkboxes = () => [...document.querySelectorAll(checkboxSelector)].filter(isVisible);
   const selection = () => [...document.querySelectorAll(selectedSelector)].filter(isVisible);
@@ -54,13 +63,12 @@ export function createPlaylistView({ window, document, isMusic, pageSelector, ch
   const contents = () => isMusic ? data()?.contents : playlistContents(data());
   const playlistId = () => header()?.playlistId ?? new URLSearchParams(window.location.search).get('list');
 
-  function findSetVideoId(id, row) {
+  function findSetVideoId(id, checkbox) {
     const matches = id && contents()?.filter?.(item => {
       const json = JSON.stringify(item);
       return json.includes(`"contentId":"${id}"`) || json.includes(`"videoId":"${id}"`);
     });
-    const occurrence = row ? [...document.querySelectorAll(modernRowSelector)]
-      .filter(candidate => candidate.getClientRects().length && lockupVideoId(candidate) === id).indexOf(row) : 0;
+    const occurrence = checkbox ? checkboxes().filter(candidate => videoId(candidate) === id).indexOf(checkbox) : 0;
     const item = matches?.[Math.max(0, occurrence)];
     return playlistSetVideoId(item, id) || editIdFromData(item);
   }
@@ -73,12 +81,11 @@ export function createPlaylistView({ window, document, isMusic, pageSelector, ch
       ...raw,
       videoId: lockupVideoId(row),
       get setVideoId() {
-        return playlistSetVideoId(row.data ?? row.__data?.data, lockupVideoId(row)) || findSetVideoId(lockupVideoId(row), row);
+        return playlistSetVideoId(row.data ?? row.__data?.data, lockupVideoId(row));
       },
       isPlayable: true,
       title: row.querySelector('h3') ? runs('h3') : raw.title,
-      shortBylineText: row.querySelector('yt-content-metadata-view-model')
-        ? runs('yt-content-metadata-view-model a, yt-content-metadata-view-model span') : raw.shortBylineText,
+      shortBylineText: raw.shortBylineText ?? { runs: [{ text: channelName(raw, row) }] },
       thumbnailOverlays: isNaN(percent) ? raw.thumbnailOverlays ?? []
         : [{ thumbnailOverlayResumePlaybackRenderer: { percentDurationWatched: percent } }],
     };
@@ -104,14 +111,19 @@ export function createPlaylistView({ window, document, isMusic, pageSelector, ch
   function videoId(checkbox) {
     const row = checkbox.parentElement?.parentElement;
     if (row?.matches(modernRowSelector)) return lockupVideoId(row);
-    const data = rowFromCheckbox(checkbox).data;
-    return isMusic ? data?.playlistItemData?.videoId : videoProperty(data, 'videoId');
+    const item = rowFromCheckbox(checkbox);
+    const data = item?.data ?? item?.__data?.data;
+    return (isMusic ? data?.playlistItemData?.videoId : data && videoProperty(data, 'videoId')) ||
+      (row && lockupVideoId(row));
   }
 
+  function directEditId(checkbox) {
+    const item = rowFromCheckbox(checkbox);
+    const data = item?.data ?? item?.__data?.data;
+    return editIdFromData(data);
+  }
   function editId(checkbox) {
-    const data = rowFromCheckbox(checkbox).data;
-    const id = isMusic ? data?.playlistItemData?.videoId : videoProperty(data, 'videoId');
-    return editIdFromData(data) || findSetVideoId(id, checkbox?.parentElement?.parentElement);
+    return directEditId(checkbox) || findSetVideoId(videoId(checkbox), checkbox);
   }
 
   const isPlayable = checkbox => isMusic || checkbox.parentElement?.parentElement?.matches(modernRowSelector) || rowFromCheckbox(checkbox).data.isPlayable;
@@ -123,7 +135,7 @@ export function createPlaylistView({ window, document, isMusic, pageSelector, ch
 
   return {
     isHistory, isPlaylist, checkboxes, selection, firstSelected, hasSelection,
-    rowFromCheckbox, videoId, editId, isPlayable, selectedVideoIds,
+    rowFromCheckbox, videoId, editId, directEditId, isPlayable, selectedVideoIds, isPlaylistItem,
     data, header, contents, playlistId, isEditable, isLiked, isSavedShorts,
   };
 }

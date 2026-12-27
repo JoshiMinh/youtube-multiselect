@@ -1,5 +1,5 @@
 import { FROM_PAGE, PAGE_PREFIX, TO_PAGE } from './contracts.js';
-import { playlistContents, playlistTab, stepMove } from './playlist.js';
+import { playlistContents, playlistTab, playlistEditIds, stepMove } from './playlist.js';
 import { createPlaylistView, modernRowSelectors as LKN, modernRowSelector as LK, lockupVideoId as lkId, rowContainer as rowOf } from './playlist-view.js';
 import { parseSelectionFile, selectionHtml } from './selection-files.js';
 import { element as el, svg, dragHandle } from './dom.js';
@@ -8,7 +8,8 @@ import { createPlaylistIndexes } from './indexes.js';
 import { createFilter } from './filter.js';
 import filterStyles from './filter.css?inline';
 import { anchorToolbarMenu } from './menu-position.js';
-import { sortedVideos } from './sort-videos.js';
+import { exactVideoDate, sortedVideos } from './sort-videos.js';
+import { channelName } from './channel-name.js';
 import { createSingleVideoMenu } from './single-video-menu.js';
 import singleVideoMenuStyles from './single-video-menu.css?inline';
 import { relikePrefix, moveLikedItems, stationaryLikedItems } from './liked-order.js';
@@ -71,6 +72,7 @@ export default function runPolymer() {
     C,
     O = !1;
   const likedState = { reordering: false, removing: false, session: undefined, generation: 0, cancelRemoval: false };
+  let dateSorting = false;
   const pendingObservers = new Set();
   const indexes = createPlaylistIndexes({
     prefix: s, runtimeId: c,
@@ -97,7 +99,7 @@ export default function runPolymer() {
     })(),
     playlistView = createPlaylistView({ window: t, document: e, isMusic, pageSelector: b, checkboxSelector: v, selectedSelector: w }),
     { isHistory: D, isPlaylist: R, checkboxes: P, selection: S, hasSelection: Y,
-      rowFromCheckbox: j, videoId: F, editId: U, selectedVideoIds: G,
+      rowFromCheckbox: j, videoId: F, editId: U, directEditId, isPlaylistItem, selectedVideoIds: G,
       data: q, contents: PL, playlistId: J, isEditable: X, isLiked: W, isSavedShorts: SS } =
       playlistView,
     Z = Y,
@@ -613,6 +615,20 @@ export default function runPolymer() {
           enabled: () => a && (c || W()) && !d,
         },
         {
+          id: s + "-action-sort-views-asc",
+          handler: () => sortSelected("views", "asc"),
+          icon: `${s}:${s}-move-up`,
+          label: () => L.messages.sortViewsAsc,
+          enabled: () => a && (c || W()) && !d,
+        },
+        {
+          id: s + "-action-sort-views-desc",
+          handler: () => sortSelected("views", "desc"),
+          icon: `${s}:${s}-move-down`,
+          label: () => L.messages.sortViewsDesc,
+          enabled: () => a && (c || W()) && !d,
+        },
+        {
           id: s + "-action-load-entire-playlist",
           handler: () => yt.W(),
           icon: "icons:archive",
@@ -670,6 +686,7 @@ export default function runPolymer() {
           { ids: ['msfy-action-move-to-top', 'msfy-action-move-to-bottom'], label: L.messages.menuMoveEnds, icon: 'move-ends' },
           { ids: ['msfy-action-sort-duration-asc', 'msfy-action-sort-duration-desc'], label: L.messages.menuDuration, icon: 'clock' },
           { ids: ['msfy-action-sort-date-asc', 'msfy-action-sort-date-desc'], label: L.messages.menuDate, icon: 'calendar' },
+          { ids: ['msfy-action-sort-views-asc', 'msfy-action-sort-views-desc'], label: L.messages.menuViews, icon: 'eye' },
           { ids: ['msfy-add-videos-from-file', 'msfy-download-selection'], label: L.messages.menuFiles, icon: 'file-transfer' },
         ];
         const paired = new Set();
@@ -1456,6 +1473,10 @@ export default function runPolymer() {
         // Insert all missing controls before measuring, then read all geometry
         // before writing styles. This avoids one forced layout per video.
         for (const row of changed) {
+          if (!isPlaylistItem(row)) {
+            row.querySelector(':scope > ' + h)?.remove();
+            continue;
+          }
           if (!row.querySelector(':scope > ' + h) && (!row.matches(LK) || lkId(row))) row.append(el(h));
           if (!rows.has(row)) rows.set(row, undefined);
         }
@@ -1745,24 +1766,81 @@ export default function runPolymer() {
       softRefresh(expectTop);
     };
   }
-  function reorderSelected(order, message) {
+  function reorderCheckboxes(order, message) {
+    const selected = [...S()], all = P(), playlist = J();
+    if (W()) return reorderSelected(order.map(F), message, selected, undefined, all);
+    const videoIds = all.map(F);
+    const buildMap = items => {
+      const canonical = playlistEditIds(items, videoIds);
+      return new Map(all.map((checkbox, index) => [checkbox, canonical[index] || directEditId(checkbox)]));
+    };
+    const valid = map => {
+      const ids = selected.map(checkbox => map.get(checkbox));
+      const index = all.indexOf(selected[0]);
+      const predecessor = index > 0 ? map.get(all[index - 1]) : null;
+      return ids.every(Boolean) && new Set(ids).size === ids.length && (index <= 0 || Boolean(predecessor) && !ids.includes(predecessor));
+    };
+    const local = buildMap(PL());
+    const apply = map => reorderSelected(order.map(checkbox => map.get(checkbox)), message, selected, map, all);
+    if (valid(local)) return apply(local);
+
+    // Some playlist cards omit edit IDs. Retrieve the playlist entries,
+    // including continuations, before constructing any move commands.
+    const recover = async () => {
+      const endpoint = playlistTab(q())?.endpoint?.browseEndpoint;
+      let response = await innertube('/youtubei/v1/browse', { browseId: 'VL' + playlist, ...endpoint });
+      let items = [...(playlistContents(response) ?? [])];
+      const seen = new Set();
+      const tokenFrom = node => {
+        if (!node || typeof node !== 'object') return;
+        const token = node.continuationCommand?.token;
+        if (token) return token;
+        for (const value of Object.values(node)) {
+          const found = tokenFrom(value);
+          if (found) return found;
+        }
+      };
+      let token = tokenFrom(items.at(-1));
+      let map = buildMap(items);
+      while (!valid(map) && token && !seen.has(token) && !O && J() === playlist) {
+        seen.add(token);
+        response = await innertube('/youtubei/v1/browse', { continuation: token });
+        const next = response.onResponseReceivedActions?.flatMap(action =>
+          action.appendContinuationItemsAction?.continuationItems ?? []) ??
+          response.continuationContents?.playlistVideoListContinuation?.contents ?? [];
+        items.push(...next);
+        map = buildMap(items);
+        token = tokenFrom(next.at(-1));
+      }
+      if (O || J() !== playlist || S().length !== selected.length ||
+          selected.some(checkbox => !checkbox.isConnected || !checkbox.checked)) return;
+      if (!valid(map)) return Kt(L.messages.invalidData);
+      if (apply(map) && !z.preserveSelection) lt();
+    };
+    void recover().catch(error => {
+      console.warn('[multi-select] Could not recover playlist edit IDs:', error);
+      if (!O && J() === playlist) Kt(error?.message || L.messages.invalidData);
+    });
+    return false;
+  }
+  function reorderSelected(order, message, selected = [...S()], idMap, all = P()) {
     if (W()) {
-      const selected = new Set(S().map(F));
+      const selectedIds = new Set(selected.map(F));
       let index = 0;
-      return reorderLiked(P().map(F).map(id => selected.has(id) ? order[index++] : id), message);
+      return reorderLiked(all.map(F).map(id => selectedIds.has(id) ? order[index++] : id), message);
     }
     const playlist = J();
-    const selected = [...S()],
-      setVideoIds = selected.map(U),
+    const setVideoIds = selected.map(checkbox => idMap?.get(checkbox) ?? U(checkbox)),
       first = selected[0],
       anchor = first && rowOf(first.parentElement.parentElement),
       parent = anchor?.parentElement,
       rows = selected.map((checkbox) => rowOf(checkbox.parentElement.parentElement)),
-      previous = parent && [...parent.children]
-        .slice(0, [...parent.children].indexOf(anchor))
-        .reverse()
-        .find((child) => child.matches?.(LK) || child.querySelector?.(x));
-    if (!setVideoIds.every(Boolean) || !parent || !rows.length || new Set(setVideoIds).size !== setVideoIds.length || rows.some((row) => row.parentElement !== parent)) {
+      firstIndex = all.indexOf(first),
+      previous = firstIndex > 0 ? all[firstIndex - 1] : null,
+      predecessor = previous && (idMap?.get(previous) ?? U(previous));
+    if (!setVideoIds.every(Boolean) || !parent || !rows.length || new Set(setVideoIds).size !== setVideoIds.length ||
+        (previous && !predecessor) || order.length !== setVideoIds.length ||
+        new Set(order).size !== order.length || order.some(id => !setVideoIds.includes(id))) {
       Kt("👎   " + L.messages.invalidData);
       return !1;
     }
@@ -1772,11 +1850,11 @@ export default function runPolymer() {
       .map((setVideoId) => ({
         setVideoId,
         action: "ACTION_MOVE_VIDEO_AFTER",
-        ...(previous ? { movedSetVideoIdPredecessor: U(previous.querySelector(x)) } : {}),
+        ...(predecessor ? { movedSetVideoIdPredecessor: predecessor } : {}),
       }));
     // The edit moves the selected block after its preceding row. Browse may
     // briefly return the old order after the edit succeeds.
-    const all = P(), selectedSet = new Set(selected), firstIndex = all.indexOf(first);
+    const selectedSet = new Set(selected);
     const remaining = all.filter(checkbox => !selectedSet.has(checkbox));
     const insertAt = all.slice(0, Math.max(0, firstIndex)).filter(checkbox => !selectedSet.has(checkbox)).length;
     const orderedSelection = order.map(id => selected[setVideoIds.indexOf(id)]);
@@ -1790,8 +1868,31 @@ export default function runPolymer() {
       },
       playlistEditEndpoint: { playlistId: J(), params: "CAFAAQ%3D%3D", actions },
     };
-    bt.p(request, void 0, !1)?.then((ok) => {
-      if (!ok || O || J() !== playlist || !parent.isConnected || rows.some((row) => row.parentElement !== parent)) return;
+    // Large playlists can exceed the edit endpoint's action limit. Each
+    // reversed move uses the same predecessor, so batches preserve order.
+    const save = async () => {
+      for (let offset = 0; offset < actions.length; offset += 50) {
+        if (O || J() !== playlist) return false;
+        const batch = { ...request, playlistEditEndpoint: { ...request.playlistEditEndpoint, actions: actions.slice(offset, offset + 50) } };
+        const ok = await bt.p(batch, void 0, !1);
+        if (!ok) {
+          if (offset && !O && J() === playlist) void softRefresh();
+          return false;
+        }
+      }
+      return true;
+    };
+    save().then((ok) => {
+      if (!ok || O || J() !== playlist || !parent.isConnected) return;
+      // Continuations can place selected videos in separate containers. Let
+      // YouTube render the saved order without moving nodes between sections.
+      if (rows.some(row => row.parentElement !== parent)) {
+        z.counts.move += order.length;
+        ct();
+        Kt(`✔️   ${message} (${order.length})`);
+        softRefresh(expected.every(Boolean) ? expected : undefined);
+        return;
+      }
       // The menu clears checkboxes before this async request finishes. Use captured rows.
       const marker = e.createComment("msfy-reorder");
       parent.insertBefore(marker, rows[0]);
@@ -1809,29 +1910,69 @@ export default function runPolymer() {
     });
     return !0;
   }
-  function channelName(data) {
-    const text = value => value?.runs?.map(run => run.text).join('') || value?.simpleText || value?.content || '';
-    return text(data?.shortBylineText) || text(data?.longBylineText) || text(data?.ownerText);
-  }
   function groupByChannel() {
     const groups = new Map();
+    let known = 0;
     for (const checkbox of S()) {
-      const channel = channelName(j(checkbox).data), id = W() ? F(checkbox) : U(checkbox);
+      const row = j(checkbox), name = channelName(row?.data ?? row?.__data?.data, row);
+      if (name) known++;
+      const channel = name || Symbol(), id = checkbox;
       if (!groups.has(channel)) groups.set(channel, []);
       groups.get(channel).push(id);
     }
+    if (!known) return Kt(L.messages.channelMissingData), !1;
     const order = [...groups.values()].flat();
-    return reorderSelected(order, L.messages.groupByChannel);
+    return reorderCheckboxes(order, L.messages.groupByChannel);
   }
   function sortSelected(field, direction) {
-    const items = [...S()].map((checkbox) => ({ id: W() ? F(checkbox) : U(checkbox), data: j(checkbox).data, row: checkbox.parentElement.parentElement }));
+    const items = [...S()].map((checkbox) => {
+      const row = j(checkbox);
+      return { id: checkbox, data: row?.data ?? row?.__data?.data, row: checkbox.parentElement.parentElement };
+    });
+    if (field === 'date' && items.some(item => exactVideoDate(item.data ?? {}, item.row) === null)) {
+      if (dateSorting) return false;
+      dateSorting = true;
+      Kt(L.messages.loadingUploadDates);
+      const playlist = J();
+      const resolveDates = async () => {
+        let next = 0;
+        await Promise.all(Array.from({ length: Math.min(6, items.length) }, async () => {
+          while (next < items.length && !O && J() === playlist) {
+            const item = items[next++];
+            if (exactVideoDate(item.data ?? {}, item.row) !== null) continue;
+            const videoId = F(item.id);
+            if (!videoId) continue;
+            try {
+              const player = await innertube('/youtubei/v1/player', { videoId });
+              const microformat = player.microformat?.playerMicroformatRenderer;
+              const date = microformat?.publishDate ?? microformat?.uploadDate;
+              if (date) item.data = { ...item.data, publishDate: date };
+            } catch (error) {
+              console.debug('[multi-select] Upload date unavailable:', videoId, error);
+            }
+          }
+        }));
+        if (O || J() !== playlist || S().length !== items.length ||
+            items.some(item => !item.id.isConnected || !item.id.checked)) return;
+        if (performSort()) if (!z.preserveSelection) lt();
+      };
+      void resolveDates().catch(error => {
+        console.warn('[multi-select] Upload date sorting failed:', error);
+        if (!O) Kt(error?.message || L.messages.invalidData);
+      }).finally(() => { dateSorting = false; });
+      return false;
+    }
+    return performSort();
+    function performSort() {
     const { order, known } = sortedVideos(items, field, direction);
     if (!known) return Kt(L.messages.sortMissingData), !1;
-    const key = field === "date" ? (direction === "asc" ? "sortDateAsc" : "sortDateDesc") : (direction === "asc" ? "sortDurationAsc" : "sortDurationDesc");
-    return reorderSelected(order, L.messages[key]);
+    const keys = { date: ["sortDateAsc", "sortDateDesc"], duration: ["sortDurationAsc", "sortDurationDesc"], views: ["sortViewsAsc", "sortViewsDesc"] };
+    const key = keys[field][direction === "asc" ? 0 : 1];
+    return reorderCheckboxes(order, L.messages[key]);
+    }
   }
   function flipSelected() {
-    return reorderSelected([...S()].map(W() ? F : U).reverse(), L.messages.flipList);
+    return reorderCheckboxes([...S()].reverse(), L.messages.flipList);
   }
   function Lt() {
     if (W()) {

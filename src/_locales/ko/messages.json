@@ -384,7 +384,7 @@
       "message": "Upload date: newest first"
    },
    "sortMissingData": {
-      "message": "No usable duration or upload date is available for the selection."
+      "message": "No usable duration, upload date, or view count is available for the selection."
    },
    "menuFiles": {
       "message": "Import / Export"
@@ -400,5 +400,20 @@
    },
    "menuDate": {
       "message": "Upload date"
+   },
+   "menuViews": {
+      "message": "조회수"
+   },
+   "sortViewsAsc": {
+      "message": "조회수 낮은 순"
+   },
+   "sortViewsDesc": {
+      "message": "조회수 높은 순"
+   },
+   "channelMissingData": {
+      "message": "선택한 동영상의 채널 이름을 가져올 수 없습니다."
+   },
+   "loadingUploadDates": {
+      "message": "업로드 날짜 확인 중…"
    }
 }

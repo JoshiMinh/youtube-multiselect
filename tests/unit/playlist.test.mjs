@@ -1,6 +1,16 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { playlistContents, playlistSetVideoId, playlistTab, savedShortsRemovalToken, stepMove } from '../../src/polymer/playlist.js';
+import { playlistContents, playlistEditIds, playlistSetVideoId, playlistTab, savedShortsRemovalToken, stepMove } from '../../src/polymer/playlist.js';
+
+test('edit IDs follow playlist occurrences even when a video appears twice', () => {
+  const items = [
+    { playlistVideoRenderer: { videoId: 'a', setVideoId: 'first' } },
+    { playlistVideoRenderer: { videoId: 'b', setVideoId: 'second' } },
+    { richItemRenderer: { content: { lockupViewModel: { contentId: 'a', menu: { playlistSetVideoId: 'third' } } } } },
+  ];
+  assert.deepEqual(playlistEditIds(items, ['a', 'b', 'a']), ['first', 'second', 'third']);
+  assert.deepEqual(playlistEditIds(items, ['a', 'b', 'a', 'missing']), ['first', 'second', 'third', undefined]);
+});
 
 test('Saved Shorts removal matches the delete menu item regardless of property order', () => {
   for (const icon of [{ imageName: 'DELETE' }, { iconType: 'DELETE' }, { iconName: 'DELETE' }]) {

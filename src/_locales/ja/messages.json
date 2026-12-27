@@ -400,5 +400,20 @@
    },
    "menuDate": {
       "message": "投稿日"
+   },
+   "menuViews": {
+      "message": "再生回数"
+   },
+   "sortViewsAsc": {
+      "message": "再生回数が少ない順"
+   },
+   "sortViewsDesc": {
+      "message": "再生回数が多い順"
+   },
+   "channelMissingData": {
+      "message": "選択した動画のチャンネル名を取得できません。"
+   },
+   "loadingUploadDates": {
+      "message": "アップロード日を取得中…"
    }
 }

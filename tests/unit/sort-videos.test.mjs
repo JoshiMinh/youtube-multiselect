@@ -1,6 +1,19 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { matchesDuration, parseDurationInput, sortedVideos, videoDuration } from '../../src/polymer/sort-videos.js';
+import { matchesDuration, parseDurationInput, parseViews, sortedVideos, videoDuration, videoViews } from '../../src/polymer/sort-videos.js';
+
+test('view counts sort in both directions with missing values last', () => {
+  assert.equal(parseViews('1,234,567 views'), 1234567);
+  assert.equal(parseViews('1.2M views'), 1200000);
+  assert.equal(parseViews('2,5 K Aufrufe'), 2500);
+  assert.equal(parseViews('No views'), 0);
+  assert.equal(parseViews('3日 前'), 3);
+  assert.equal(videoViews({}, { querySelectorAll: () => [{ textContent: '42 views' }] }), 42);
+  assert.equal(videoViews({}), null);
+  const items = [{id:'a',data:{viewCount:'2000'}},{id:'b',data:{viewCountText:{simpleText:'12 views'}}},{id:'c',data:{}},{id:'d',data:{shortViewCountText:{runs:[{text:'2K views'}]}}}];
+  assert.deepEqual(sortedVideos(items, 'views', 'asc'), { order:['b','a','d','c'], known:3 });
+  assert.deepEqual(sortedVideos(items, 'views', 'desc').order, ['a','d','b','c']);
+});
 
 test('duration thresholds accept mm:ss and hh:mm:ss and compare strictly', () => {
   assert.equal(parseDurationInput('5:00'), 300);

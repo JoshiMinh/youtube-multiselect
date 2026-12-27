@@ -30,7 +30,7 @@ const MESSAGE_KEYS = [
   'extensionName', 'filterHelpTooltip', 'invalidData', 'invalidFilter', 'keys', 'playlistPosition', 'reorderVideo', 'savingChanges',
   'filterApply', 'filterHelp', 'filterPattern', 'filterResult', 'filterSource', 'filterLoading',
   'durationShorterThan', 'durationLongerThan', 'durationFormat', 'invalidDuration',
-  'reverseFilter', 'menuDuration', 'menuDate', 'menuFiles', 'menuMoveStep', 'menuMoveEnds',
+  'reverseFilter', 'menuDuration', 'menuDate', 'menuViews', 'sortViewsAsc', 'sortViewsDesc', 'channelMissingData', 'loadingUploadDates', 'menuFiles', 'menuMoveStep', 'menuMoveEnds',
   'loadEntirePlaylist', 'loadingEntirePlaylist', 'localeDir', 'moveAfter', 'moveToBottom',
   'moveToTop', 'moveUp', 'moveDown', 'groupByChannel', 'flipList', 'noDuplicatesFound', 'paste', 'reloadRequired', 'remove', 'removeVideos',
   'selectAllVideos', 'selectDuplicates', 'sortDurationAsc', 'sortDurationDesc', 'sortDateAsc', 'sortDateDesc', 'sortMissingData', 'selectWithFilter', 'likeVideo', 'likeVideos', 'selected', 'title', 'watched',

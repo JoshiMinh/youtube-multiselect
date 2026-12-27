@@ -390,7 +390,7 @@
       "message": "Upload date: newest first"
    },
    "sortMissingData": {
-      "message": "No usable duration or upload date is available for the selection."
+      "message": "No usable duration, upload date, or view count is available for the selection."
    },
    "menuFiles": {
       "message": "Import / Export"
@@ -406,5 +406,20 @@
    },
    "menuDate": {
       "message": "Upload date"
+   },
+   "menuViews": {
+      "message": "Views"
+   },
+   "sortViewsAsc": {
+      "message": "Views: fewest first"
+   },
+   "sortViewsDesc": {
+      "message": "Views: most first"
+   },
+   "channelMissingData": {
+      "message": "No channel names are available for the selection."
+   },
+   "loadingUploadDates": {
+      "message": "Reading upload dates…"
    }
 }

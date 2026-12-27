@@ -80,6 +80,26 @@ export function playlistSetVideoId(data, videoId) {
   }
 }
 
+// Match playlist entries in order so repeated videos retain distinct edit IDs.
+export function playlistEditIds(items, videoIds) {
+  const entries = [];
+  for (const item of items ?? []) {
+    const renderer = item.playlistVideoRenderer ?? item.playlistPanelVideoRenderer ??
+      item.richItemRenderer?.content?.lockupViewModel ?? item.richItemRenderer?.content?.shortsLockupViewModel ??
+      item.lockupViewModel ?? item;
+    const videoId = renderer.videoId ?? renderer.contentId ?? renderer.playlistItemData?.videoId;
+    if (videoId) entries.push({ videoId, editId: playlistSetVideoId(renderer, videoId) ||
+      renderer.playlistItemData?.playlistSetVideoId || renderer.setVideoId || renderer.playlistSetVideoId });
+  }
+  let index = 0;
+  return videoIds.map(videoId => {
+    const found = entries.findIndex((entry, i) => i >= index && entry.videoId === videoId);
+    if (found < 0) return undefined;
+    index = found + 1;
+    return entries[found].editId;
+  });
+}
+
 // Move every selected run by one visible item, keeping the selection's relative order.
 export function stepMove(items, selected, direction) {
   const order = items.slice();
